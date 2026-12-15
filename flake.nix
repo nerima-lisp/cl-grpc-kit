@@ -68,7 +68,8 @@
         platforms = lib.platforms.unix;
       };
 
-      lispDependencies = ctx:
+      lispDependencies =
+        ctx:
         let
           forge = cl-nix-forge.lib.${ctx.system};
           clDeflateKit = forge.lispDerivation {
