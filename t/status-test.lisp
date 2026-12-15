@@ -1,6 +1,6 @@
 (in-package #:grpc-kit/test)
 
-(cl-weave:describe "gRPC status"
+(progn (cl-weave:describe "gRPC status"
   (cl-weave:it "maps HTTP errors"
     (dolist (pair (quote ((400 . :internal) (401 . :unauthenticated) (403 . :permission-denied)
                          (404 . :unimplemented) (429 . :unavailable) (502 . :unavailable)
@@ -14,4 +14,4 @@
       (:trials 500)
     (cl-weave:expect (string= message (grpc-kit::decode-status-message
                                       (grpc-kit::encode-status-message message)))
-                     :to-be-truthy)))
+                     :to-be-truthy))) (cl-weave:describe "invalid UTF-8 status messages" (cl-weave:it "preserves the wire message when decoded octets are invalid" (dolist (value (quote ("%FF" "%C3%28" "%ED%A0%80" "%C0%80" "%F4%90%80%80"))) (cl-weave:expect (string= (grpc-kit:decode-status-message value) value) :to-be-truthy)))))

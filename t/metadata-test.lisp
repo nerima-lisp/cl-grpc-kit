@@ -1,6 +1,6 @@
 (in-package #:grpc-kit/test)
 
-(cl-weave:describe "gRPC metadata"
+(progn (cl-weave:describe "gRPC metadata"
   (cl-weave:it "rejects reserved and uppercase names"
     (dolist (name (quote ("grpc-status" "Content-Type" "content-type" "connection")))
       (cl-weave:expect
@@ -17,4 +17,4 @@
     (let* ((octets (coerce bytes (quote (vector (unsigned-byte 8)))))
            (encoded (grpc-kit::encode-metadata-entry "x-bin" octets)))
       (cl-weave:expect (equalp octets (grpc-kit::decode-metadata-entry "x-bin" encoded))
-                       :to-be-truthy))))
+                       :to-be-truthy)))) (cl-weave:describe "received metadata" (cl-weave:it "allows reserved trailer names only on receive" (cl-weave:expect (equalp (grpc-kit:decode-metadata-entry "grpc-status-details-bin" "AQ") (make-array 1 :element-type (quote (unsigned-byte 8)) :initial-element 1)) :to-be-truthy) (cl-weave:expect (handler-case (progn (grpc-kit:encode-metadata-entry "grpc-status-details-bin" (make-array 0 :element-type (quote (unsigned-byte 8)))) nil) (grpc-kit:invalid-metadata () t)) :to-be-truthy))))

@@ -4,14 +4,14 @@
 
 (defparameter +base64-alphabet+ "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
 
-(defun valid-metadata-name-p (name)
+(defun valid-metadata-name-p (name &key allow-reserved)
   (and (plusp (length name))
        (every (lambda (char) (or (char<= #\a char #\z) (char<= #\0 char #\9)
                                  (find char "_.-"))) name)
-       (not (and (>= (length name) 5) (string= name "grpc-" :end1 5)))
-       (not (member name (quote ("te" "content-type" "connection" "keep-alive"
+       (or allow-reserved (not (and (>= (length name) 5) (string= name "grpc-" :end1 5))))
+       (or allow-reserved (not (member name (quote ("te" "content-type" "connection" "keep-alive"
                                  "proxy-connection" "transfer-encoding" "upgrade"))
-                    :test (function string=)))))
+                    :test (function string=))))))
 
 (defun binary-metadata-name-p (name)
   (and (>= (length name) 4) (string= name "-bin" :start1 (- (length name) 4))))
@@ -62,5 +62,5 @@
 (defun decode-metadata-entry (name value)
   (check-type name string)
   (check-type value string)
-  (unless (valid-metadata-name-p name) (error (quote invalid-metadata)))
-  (if (binary-metadata-name-p name) (decode-base64 value) (encode-metadata-entry name value)))
+  (unless (valid-metadata-name-p name :allow-reserved t) (error (quote invalid-metadata)))
+  (if (binary-metadata-name-p name) (decode-base64 value) (progn (unless (every (lambda (char) (<= 32 (char-code char) 126)) value) (error (quote invalid-metadata))) value)))

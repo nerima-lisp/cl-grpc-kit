@@ -42,4 +42,4 @@
                (if (and high low)
                    (progn (vector-push-extend (+ (* high 16) low) output) (incf position 2))
                    (vector-push-extend octet output))))
-    (sb-ext:octets-to-string output :external-format :utf-8)))
+    (handler-case (sb-ext:octets-to-string output :external-format :utf-8) (error () message))))
