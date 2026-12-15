@@ -3,7 +3,7 @@
 (defstruct field-definition name number type rule oneof)
 
 (defvar *message-definitions* (make-hash-table))
-(progn (defvar *enum-definitions* (make-hash-table)) (defparameter +absent+ (gensym "ABSENT")))
+(progn (defvar *enum-definitions* (make-hash-table)) (defvar +absent+ (gensym "ABSENT")))
 
 (defun validate-fields (fields)
   (let ((numbers (make-hash-table)) (names (make-hash-table)))
@@ -24,26 +24,42 @@
                                     (symbolp (first value)) (integerp (second value))))
                              values))
     (error "Invalid protobuf enum ~S" name))
-  `(setf (gethash (quote ,name) *enum-definitions*) (quote ,values)))
+  `(progn
+     ,@(loop for (symbol number) in values collect `(defconstant ,symbol ,number))
+     (setf (gethash (quote ,name) *enum-definitions*) (quote ,values))
+     (quote ,name)))
 
 (defmacro define-message (name &body fields)
   (validate-fields fields)
   `(progn
-     (defclass ,name ()
-       ,(append
-         (loop for field in fields
-               for field-name = (first field)
-               for options = (cdddr field)
-               for initial = (cond ((eq (getf options :rule) :map) (quote (make-hash-table :test (quote equal))))
-                                   ((or (eq (getf options :rule) :optional) (getf options :oneof)) (quote +absent+))
-                                   (t nil))
-               collect `(,field-name :initarg ,(intern (symbol-name field-name) :keyword)
-                                     :accessor ,field-name :initform ,initial))
-         (list (quote (unknown-fields :initform nil :accessor message-unknown-fields)))))
+     (defclass ,name (protobuf-message)
+       ,(loop for field in fields
+              for field-name = (first field)
+              for type = (third field)
+              for options = (cdddr field)
+              for rule = (getf options :rule)
+              for initial = (cond ((eq rule :map) (quote (make-hash-table :test (quote equal))))
+                                  ((or (eq rule :optional) (getf options :oneof)) (quote +absent+))
+                                  ((eq rule :repeated) nil)
+                                  ((eq type :string) "")
+                                  ((eq type :bytes) (quote (make-array 0 :element-type (quote (unsigned-byte 8)))))
+                                  ((eq type :float) 0.0)
+                                  ((eq type :double) 0.0d0)
+                                  ((or (eq type :bool) (and (consp type) (eq (first type) :message))) nil)
+                                  (t 0))
+              collect `(,field-name :initarg ,(intern (symbol-name field-name) :keyword)
+                                    :accessor ,field-name :initform ,initial)))
      (setf (gethash (quote ,name) *message-definitions*)
            (list ,@(loop for field in fields
                          collect (destructuring-bind (field-name number type &key (rule :singular) oneof) field
                                    `(make-field-definition :name (quote ,field-name)
                                                            :number ,number :type (quote ,type)
                                                            :rule ,rule :oneof (quote ,oneof))))))
+     ,@(loop for field in fields when (getf (cdddr field) :oneof)
+             collect `(defmethod (setf ,(first field)) :after (value (message ,name))
+                        (declare (ignore value))
+                        (select-oneof-field message (quote ,(first field)))))
+     ,@(when (some (lambda (field) (getf (cdddr field) :oneof)) fields)
+         `((defmethod initialize-instance :after ((message ,name) &rest initargs &key &allow-other-keys)
+             (initialize-oneof-fields message initargs))))
      (quote ,name)))

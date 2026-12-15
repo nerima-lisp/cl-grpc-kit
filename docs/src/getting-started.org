@@ -12,4 +12,21 @@ From the repository root, run:
 nix flake check
 #+end_src
 
-The initial package skeleton defines package namespaces and has no RPC or Protocol Buffers API yet.
+* Protocol Buffers
+
+Define a message with field names, field numbers, and wire types. Create instances with keyword arguments and use =encode-message= and =decode-message= to exchange octets.
+
+#+begin_src lisp
+(grpc-kit/protobuf:define-message person
+  (name 1 :string)
+  (age 2 :int32))
+
+(let* ((person (make-instance (quote person) :name "Ada" :age 37))
+       (octets (grpc-kit/protobuf:encode-message person))
+       (copy (grpc-kit/protobuf:decode-message (quote person) octets)))
+  (name copy))
+#+end_src
+
+For repeated fields use =:rule :repeated= and a list of values. For maps use =(:map key-type value-type)= with =:rule :map= and a hash table. Nested message fields use =(:message message-name)=. A field with =:rule :optional= or =:oneof group-name= uses =grpc-kit/protobuf:+absent+= when it is not present. Enum definitions introduce numeric constants.
+
+The RPC client and server APIs are not available yet.

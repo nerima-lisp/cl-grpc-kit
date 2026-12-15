@@ -4,4 +4,6 @@
   (:use #:cl))
 
 (defpackage #:grpc-kit/protobuf
-  (:use #:cl))
+  (:use #:cl)
+  (:export #:define-message #:define-enum #:encode-message #:decode-message
+           #:protobuf-error #:protobuf-decode-error #:protobuf-decode-error-reason #:+absent+))

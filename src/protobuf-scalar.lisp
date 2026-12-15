@@ -17,7 +17,7 @@
     (0
      (multiple-value-bind (value next) (read-varint input position end)
        (values (case type
-                 (:int32 (signed-value value 32))
+                 ((:int32 :enum) (signed-value value 32))
                  (:int64 (signed-value value 64))
                  (:uint32 (ldb (byte 32 0) value))
                  (:sint32 (zigzag-decode (ldb (byte 32 0) value)))

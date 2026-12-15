@@ -1,0 +1,22 @@
+i32: -1
+i64: -2
+u32: 4294967295
+u64: 18446744073709551615
+s32: -123
+s64: -456
+boolean: true
+choice: CHOICE_ONE
+f32: 305419896
+f64: 81985529216486895
+sf32: -1234
+sf64: -5678
+single: 1.5
+double_value: -2.25
+text: "hello"
+data: "\000\377"
+nested { value: 42 }
+items: 1
+items: -2
+labels { key: "x" value: 7 }
+name: "example"
+optional_count: 0
