@@ -1,0 +1,66 @@
+(in-package #:grpc-kit)
+
+(define-condition invalid-metadata (grpc-error) ())
+
+(defparameter +base64-alphabet+ "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+
+(defun valid-metadata-name-p (name)
+  (and (plusp (length name))
+       (every (lambda (char) (or (char<= #\a char #\z) (char<= #\0 char #\9)
+                                 (find char "_.-"))) name)
+       (not (and (>= (length name) 5) (string= name "grpc-" :end1 5)))
+       (not (member name (quote ("te" "content-type" "connection" "keep-alive"
+                                 "proxy-connection" "transfer-encoding" "upgrade"))
+                    :test (function string=)))))
+
+(defun binary-metadata-name-p (name)
+  (and (>= (length name) 4) (string= name "-bin" :start1 (- (length name) 4))))
+
+(defun encode-base64 (octets)
+  (with-output-to-string (output)
+    (loop for index from 0 below (length octets) by 3
+          for remaining = (- (length octets) index)
+          for value = (logior (ash (aref octets index) 16)
+                              (if (> remaining 1) (ash (aref octets (1+ index)) 8) 0)
+                              (if (> remaining 2) (aref octets (+ index 2)) 0))
+          do (write-char (char +base64-alphabet+ (ldb (byte 6 18) value)) output)
+             (write-char (char +base64-alphabet+ (ldb (byte 6 12) value)) output)
+             (when (> remaining 1) (write-char (char +base64-alphabet+ (ldb (byte 6 6) value)) output))
+             (when (> remaining 2) (write-char (char +base64-alphabet+ (ldb (byte 6 0) value)) output)))))
+
+(defun decode-base64 (text)
+  (let* ((length (length text))
+         (padding (loop for index downfrom (1- length) to 0
+                        while (char= (char text index) #\=) count t))
+         (end (- length padding))
+         (output (make-array 0 :element-type (quote (unsigned-byte 8)) :adjustable t :fill-pointer 0))
+         (bits 0) (buffer 0))
+    (unless (and (<= padding 2) (/= (mod end 4) 1)
+                 (or (zerop padding) (and (zerop (mod length 4)) (= padding (- 4 (mod end 4))))))
+      (error (quote invalid-metadata)))
+    (loop for index below end
+          for digit = (position (char text index) +base64-alphabet+)
+          do (unless digit (error (quote invalid-metadata)))
+             (setf buffer (logior (ash buffer 6) digit) bits (+ bits 6))
+             (when (>= bits 8)
+               (decf bits 8)
+               (vector-push-extend (ldb (byte 8 bits) buffer) output)
+               (setf buffer (ldb (byte bits 0) buffer))))
+    (unless (zerop buffer) (error (quote invalid-metadata)))
+    output))
+
+(defun encode-metadata-entry (name value)
+  (check-type name string)
+  (unless (valid-metadata-name-p name) (error (quote invalid-metadata)))
+  (if (binary-metadata-name-p name)
+      (progn (unless (typep value (quote (vector (unsigned-byte 8)))) (error (quote invalid-metadata)))
+             (encode-base64 value))
+      (progn (unless (and (stringp value) (every (lambda (char) (<= 32 (char-code char) 126)) value))
+               (error (quote invalid-metadata)))
+             value)))
+
+(defun decode-metadata-entry (name value)
+  (check-type name string)
+  (check-type value string)
+  (unless (valid-metadata-name-p name) (error (quote invalid-metadata)))
+  (if (binary-metadata-name-p name) (decode-base64 value) (encode-metadata-entry name value)))
