@@ -1,7 +1,6 @@
 (in-package #:grpc-kit/test)
 
-(grpc-kit/protobuf::define-message fixture-nested
-  (fixture-value 1 :int32))
+(grpc-kit/protobuf::define-message fixture-nested (fixture-value 1 :int32))
 
 (grpc-kit/protobuf::define-message fixture-example
   (fixture-i32 1 :int32) (fixture-i64 2 :int64)
@@ -19,12 +18,7 @@
   (fixture-id 21 :int64 :oneof selection)
   (fixture-optional 22 :int32 :rule :optional))
 
-(defun fixture-octets (name)
-  (with-open-file (stream (asdf:system-relative-pathname "cl-grpc-kit" (concatenate (quote string) "t/fixtures/protobuf/" name))
-                          :direction :input :element-type (quote (unsigned-byte 8)))
-    (let ((bytes (make-array (file-length stream) :element-type (quote (unsigned-byte 8)))))
-      (read-sequence bytes stream)
-      bytes)))
+(defun fixture-octets (name) (with-open-file (stream (asdf:system-relative-pathname "cl-grpc-kit" "t/fixtures/protobuf/vectors.lisp")) (coerce (cdr (assoc name (read stream) :test (function string=))) (quote (vector (unsigned-byte 8))))))
 
 (cl-weave:describe "protoc fixture"
   (cl-weave:it "decodes all supported scalar and composite types"
