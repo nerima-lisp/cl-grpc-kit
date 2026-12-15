@@ -1,0 +1,33 @@
+(in-package #:grpc-kit/test)
+
+(cl-weave:describe "protobuf scalar properties"
+  (cl-weave:it-fuzz "numeric scalar wire values round-trip"
+      ((number (cl-weave:gen-integer :min -2147483648 :max 2147483647)))
+      (:trials 500)
+    (dolist (pair (list (cons :int32 number) (cons :int64 number)
+                        (cons :uint32 (abs number)) (cons :uint64 (abs number))
+                        (cons :sint32 number) (cons :sint64 number)
+                        (cons :fixed32 (abs number)) (cons :fixed64 (abs number))
+                        (cons :sfixed32 number) (cons :sfixed64 number)
+                        (cons :enum number)
+                        (cons :float (coerce (/ number 100) (quote single-float)))
+                        (cons :double (coerce (/ number 100) (quote double-float)))))
+      (let ((output (make-array 0 :element-type (quote (unsigned-byte 8)) :adjustable t :fill-pointer 0)))
+        (grpc-kit/protobuf::write-scalar (car pair) (cdr pair) output)
+        (cl-weave:expect (= (cdr pair) (grpc-kit/protobuf::read-scalar (car pair) output 0 (length output)))
+                         :to-be-truthy))))
+  (cl-weave:it-fuzz "UTF-8 strings round-trip"
+      ((value (cl-weave:gen-string :alphabet "abλ日😀" :max-length 64)))
+      (:trials 500)
+    (let ((output (make-array 0 :element-type (quote (unsigned-byte 8)) :adjustable t :fill-pointer 0)))
+      (grpc-kit/protobuf::write-scalar :string value output)
+      (cl-weave:expect (string= value (grpc-kit/protobuf::read-scalar :string output 0 (length output)))
+                       :to-be-truthy)))
+  (cl-weave:it-fuzz "bytes round-trip"
+      ((bytes (cl-weave:gen-vector (cl-weave:gen-integer :min 0 :max 255) :max-length 128)))
+      (:trials 500)
+    (let ((output (make-array 0 :element-type (quote (unsigned-byte 8)) :adjustable t :fill-pointer 0))
+          (value (coerce bytes (quote (vector (unsigned-byte 8))))))
+      (grpc-kit/protobuf::write-scalar :bytes value output)
+      (cl-weave:expect (equalp value (grpc-kit/protobuf::read-scalar :bytes output 0 (length output)))
+                       :to-be-truthy))))

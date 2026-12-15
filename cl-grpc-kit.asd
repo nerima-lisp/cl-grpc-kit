@@ -7,7 +7,14 @@
   :depends-on ("cl-deflate-kit" "cl-codec-kit")
   :pathname "src"
   :serial t
-  :components ((:file "package"))
+  :components ((:file "package")
+               (:file "protobuf-wire")
+               (:file "protobuf-schema")
+               (:file "protobuf-base")
+               (:file "protobuf-oneof")
+               (:file "protobuf-scalar")
+               (:file "protobuf-map")
+               (:file "protobuf-message"))
   :in-order-to ((test-op (test-op "cl-grpc-kit/test"))))
 
 (asdf:defsystem "cl-grpc-kit/test"
@@ -17,7 +24,15 @@
   :depends-on ("cl-grpc-kit" "cl-weave")
   :pathname "t"
   :serial t
-  :components ((:file "package"))
+  :components ((:file "package")
+               (:file "protobuf-wire-test") (:file "protobuf-schema-test")
+               (:file "protobuf-scalar-test") (:file "protobuf-message-test")
+               (:file "protobuf-presence-test") (:file "protobuf-input-test")
+               (:file "protobuf-fixture-test") (:file "protobuf-merge-test")
+               (:file "protobuf-edge-test") (:file "protobuf-oneof-test")
+               (:file "protobuf-enum-test") (:file "protobuf-property-test")
+               (:file "protobuf-roundtrip-test") (:file "protobuf-depth-test")
+               (:file "protobuf-long-test") (:file "protobuf-public-test"))
   :perform (test-op (operation component)
              (declare (ignore operation component))
              (uiop:symbol-call "GRPC-KIT/TEST" "RUN-TESTS")))

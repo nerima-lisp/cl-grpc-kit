@@ -1,0 +1,27 @@
+syntax = "proto3";
+package fixture;
+message Nested { int32 value = 1; }
+enum Choice { CHOICE_UNSPECIFIED = 0; CHOICE_ONE = 1; }
+message Example {
+  int32 i32 = 1;
+  int64 i64 = 2;
+  uint32 u32 = 3;
+  uint64 u64 = 4;
+  sint32 s32 = 5;
+  sint64 s64 = 6;
+  bool boolean = 7;
+  Choice choice = 8;
+  fixed32 f32 = 9;
+  fixed64 f64 = 10;
+  sfixed32 sf32 = 11;
+  sfixed64 sf64 = 12;
+  float single = 13;
+  double double_value = 14;
+  string text = 15;
+  bytes data = 16;
+  Nested nested = 17;
+  repeated int32 items = 18;
+  map<string, int32> labels = 19;
+  oneof selection { string name = 20; int64 id = 21; }
+  optional int32 optional_count = 22;
+}
