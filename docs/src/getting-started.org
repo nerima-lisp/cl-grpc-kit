@@ -29,4 +29,10 @@ Define a message with field names, field numbers, and wire types. Create instanc
 
 For repeated fields use =:rule :repeated= and a list of values. For maps use =(:map key-type value-type)= with =:rule :map= and a hash table. Nested message fields use =(:message message-name)=. A field with =:rule :optional= or =:oneof group-name= uses =grpc-kit/protobuf:+absent+= when it is not present. Enum definitions introduce numeric constants.
 
+* gRPC wire utilities
+
+Use =grpc-kit:encode-frame= to add a five-octet header. A =grpc-kit:frame-reader= accepts arbitrary chunks through =grpc-kit:feed-frame-reader= and returns completed pairs of compression flags and message octets. The default receive limit is 4 MiB.
+
+Status messages use UTF-8 percent encoding. If decoded octets are not valid UTF-8, decoding returns the original wire message unchanged. Received metadata accepts reserved names, while user-supplied metadata rejects them. Metadata entry functions handle text and binary values, and timeout functions convert nanoseconds to and from the gRPC wire format. Compression supports identity and gzip; decompression enforces the receive limit.
+
 The RPC client and server APIs are not available yet.
