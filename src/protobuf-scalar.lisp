@@ -1,0 +1,67 @@
+(in-package #:grpc-kit/protobuf)
+
+(defun scalar-wire-type (type)
+  (case type
+    ((:int32 :int64 :uint32 :uint64 :sint32 :sint64 :bool :enum) 0)
+    ((:fixed64 :sfixed64 :double) 1)
+    ((:string :bytes :message :map) 2)
+    ((:fixed32 :sfixed32 :float) 5)
+    (otherwise (error "Unknown protobuf scalar type ~S" type))))
+
+(defun signed-value (number width)
+  (let ((value (ldb (byte width 0) number)))
+    (if (logbitp (1- width) value) (- value (ash 1 width)) value)))
+
+(defun read-scalar (type input position end)
+  (case (scalar-wire-type type)
+    (0
+     (multiple-value-bind (value next) (read-varint input position end)
+       (values (case type
+                 (:int32 (signed-value value 32))
+                 (:int64 (signed-value value 64))
+                 (:uint32 (ldb (byte 32 0) value))
+                 (:sint32 (zigzag-decode (ldb (byte 32 0) value)))
+                 (:sint64 (zigzag-decode value))
+                 (:bool (not (zerop value)))
+                 (otherwise value))
+               next)))
+    ((1 5)
+     (multiple-value-bind (value next)
+         (read-fixed input position end (if (= (scalar-wire-type type) 1) 8 4))
+       (values (case type
+                 (:sfixed32 (signed-value value 32))
+                 (:sfixed64 (signed-value value 64))
+                 (:float (sb-kernel:make-single-float (signed-value value 32)))
+                 (:double (sb-kernel:make-double-float (signed-value (ash value -32) 32)
+                                                       (ldb (byte 32 0) value)))
+                 (otherwise value))
+               next)))
+    (2
+     (multiple-value-bind (start next) (read-length input position end)
+       (let ((octets (subseq input start next)))
+         (values (if (eq type :string)
+                     (handler-case (sb-ext:octets-to-string octets :external-format :utf-8)
+                       (sb-int:character-decoding-error () (wire-error "invalid UTF-8")))
+                     octets)
+                 next))))))
+
+(defun write-scalar (type value output)
+  (case (scalar-wire-type type)
+    (0 (write-varint
+        (case type
+          ((:sint32 :sint64) (zigzag-encode value))
+          (:bool (if value 1 0))
+          ((:int32 :int64 :enum) (ldb (byte 64 0) value))
+          (otherwise value)) output))
+    ((1 5)
+     (write-fixed (case type
+                    (:float (sb-kernel:single-float-bits value))
+                    (:double (logior (ash (ldb (byte 32 0) (sb-kernel:double-float-high-bits value)) 32)
+                                     (sb-kernel:double-float-low-bits value)))
+                    (otherwise value))
+                  (if (= (scalar-wire-type type) 1) 8 4) output))
+    (2 (let ((octets (if (eq type :string)
+                         (sb-ext:string-to-octets value :external-format :utf-8)
+                         value)))
+         (write-varint (length octets) output)
+         (loop for octet across octets do (vector-push-extend octet output))))))

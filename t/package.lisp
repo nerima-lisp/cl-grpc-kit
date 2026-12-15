@@ -7,4 +7,6 @@
 (in-package #:grpc-kit/test)
 
 (defun run-tests ()
+  (unless (cl-weave:run-all :reporter :spec :timeout-ms 10000)
+    (error "cl-grpc-kit test suite failed"))
   t)
