@@ -1,5 +1,5 @@
 #+TITLE: cl-grpc-kit
-#+OPTIONS: toc:2
+
 
 * gRPC for Common Lisp
 
