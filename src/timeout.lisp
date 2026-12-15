@@ -17,7 +17,7 @@
   (check-type text string)
   (let* ((length (length text))
          (unit (and (<= 2 length 9) (assoc (char text (1- length)) +timeout-units+))))
-    (unless (and unit (every (lambda (char) (digit-char-p char 10)) (subseq text 0 (1- length))))
+    (unless (and unit (every (lambda (char) (char<= #\0 char #\9)) (subseq text 0 (1- length))))
       (error (quote invalid-timeout)))
     (let ((value (parse-integer text :end (1- length))))
       (when (zerop value) (error (quote invalid-timeout)))

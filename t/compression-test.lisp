@@ -1,6 +1,6 @@
 (in-package #:grpc-kit/test)
 
-(cl-weave:describe "gRPC compression"
+(progn (cl-weave:describe "gRPC compression"
   (cl-weave:it "enforces decompressed size limits"
     (let* ((input (make-array 8192 :element-type (quote (unsigned-byte 8)) :initial-element 0))
            (compressed (grpc-kit::compress-message input "gzip")))
@@ -19,4 +19,4 @@
       (:trials 100)
     (let* ((octets (coerce bytes (quote (vector (unsigned-byte 8)))))
            (compressed (grpc-kit::compress-message octets "gzip")))
-      (cl-weave:expect (equalp octets (grpc-kit::decompress-message compressed t "gzip")) :to-be-truthy))))
+      (cl-weave:expect (equalp octets (grpc-kit::decompress-message compressed t "gzip")) :to-be-truthy)))) (cl-weave:describe "compression errors" (cl-weave:it "maps unsupported and malformed encodings" (dolist (pair (quote (("br" . :unimplemented) ("identity" . :internal) ("gzip" . :internal)))) (cl-weave:expect (handler-case (progn (grpc-kit:decompress-message (make-array 1 :element-type (quote (unsigned-byte 8)) :initial-element 0) t (car pair)) nil) (grpc-kit:grpc-status-error (condition) (eq (grpc-kit:grpc-status-code condition) (cdr pair)))) :to-be-truthy)))))
