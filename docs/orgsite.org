@@ -1,0 +1,10 @@
+#+TITLE: cl-grpc-kit
+#+DESCRIPTION: Common Lisp gRPC client and server built on the nerima-lisp HTTP/2 stack.
+#+SITE_URL: https://nerima-lisp.github.io/cl-grpc-kit/
+#+REPO_URL: https://github.com/nerima-lisp/cl-grpc-kit
+
+- [[file:src/index.org][Home]]
+- [[file:src/getting-started.org][Getting Started]]
+- [[file:src/guide/protobuf.org][Protocol Buffers]]
+- [[file:src/reference/scope.org][Compatibility and Scope]]
+- [[file:src/project/development.org][Development]]

@@ -1,0 +1,15 @@
+#+TITLE: Getting Started
+
+* Requirements
+
+Use SBCL and Nix with flakes enabled.
+
+* Build and test
+
+From the repository root, run:
+
+#+begin_src sh
+nix flake check
+#+end_src
+
+The initial package skeleton defines package namespaces and has no RPC or Protocol Buffers API yet.

@@ -1,0 +1,15 @@
+#+TITLE: Development
+
+* Checks
+
+Run the test suite with:
+
+#+begin_src sh
+nix run .#test
+#+end_src
+
+Run the flake checks with:
+
+#+begin_src sh
+nix flake check
+#+end_src

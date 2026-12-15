@@ -1,0 +1,23 @@
+(in-package #:asdf-user)
+
+(asdf:defsystem "cl-grpc-kit"
+  :description "gRPC client and server for Common Lisp"
+  :version "0.1.0"
+  :license "MIT"
+  :depends-on ("cl-deflate-kit" "cl-codec-kit")
+  :pathname "src"
+  :serial t
+  :components ((:file "package"))
+  :in-order-to ((test-op (test-op "cl-grpc-kit/test"))))
+
+(asdf:defsystem "cl-grpc-kit/test"
+  :description "Test system for cl-grpc-kit"
+  :version "0.1.0"
+  :license "MIT"
+  :depends-on ("cl-grpc-kit" "cl-weave")
+  :pathname "t"
+  :serial t
+  :components ((:file "package"))
+  :perform (test-op (operation component)
+             (declare (ignore operation component))
+             (uiop:symbol-call "GRPC-KIT/TEST" "RUN-TESTS")))

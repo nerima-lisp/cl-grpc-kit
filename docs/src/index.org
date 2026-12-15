@@ -1,0 +1,16 @@
+#+TITLE: cl-grpc-kit
+#+OPTIONS: toc:2
+
+* gRPC for Common Lisp
+
+cl-grpc-kit is a Common Lisp package for gRPC clients and servers. The implementation will use the nerima-lisp HTTP/2 transport and include a Protocol Buffers implementation.
+
+* RPC types
+
+The planned v0.1 API covers unary, server streaming, client streaming, and bidirectional streaming RPCs.
+
+* Start here
+
+- [[file:getting-started.org][Getting Started]]
+- [[file:guide/protobuf.org][Protocol Buffers]]
+- [[file:reference/scope.org][Compatibility and Scope]]

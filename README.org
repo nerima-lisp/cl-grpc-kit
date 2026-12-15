@@ -1,0 +1,32 @@
+#+TITLE: cl-grpc-kit
+#+DESCRIPTION: Common Lisp gRPC client and server built on the nerima-lisp HTTP/2 stack.
+#+OPTIONS: toc:2
+
+* Overview
+
+cl-grpc-kit provides gRPC and Protocol Buffers support for Common Lisp. The v0.1 design targets SBCL and builds on the nerima-lisp HTTP/2 stack.
+
+The initial package structure reserves separate Lisp packages for gRPC and Protocol Buffers. RPC framing, the Protocol Buffers codec, and client and server APIs are being added in planned stages.
+
+* Requirements
+
+- SBCL
+- Nix with flakes enabled
+
+* Development
+
+Run the test suite with:
+
+#+begin_src sh
+nix run .#test
+#+end_src
+
+Run the checks, including the documentation build, with:
+
+#+begin_src sh
+nix flake check
+#+end_src
+
+* Scope
+
+The v0.1 plan covers unary, server streaming, client streaming, and bidirectional streaming over h2c and TLS. See the [[file:docs/src/index.org][documentation]] for the staged implementation and compatibility scope.
