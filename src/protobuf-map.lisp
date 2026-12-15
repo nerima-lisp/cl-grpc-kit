@@ -37,7 +37,7 @@
                            (multiple-value-bind (item after) (read-scalar kind input cursor finish)
                              (when (eq kind :message)
                                (when (>= (1+ depth) max-depth) (wire-error "message nesting limit exceeded"))
-                               (setf item (decode-message (second type) item :depth (+ depth 2) :max-depth max-depth :into value)))
+                               (setf item (%decode-message (second type) item max-depth (+ depth 2) value)))
                              (if (= number 1) (setf key item) (setf value item))
                              (setf cursor after)))
                          (setf cursor (skip-value input cursor finish wire))))))
