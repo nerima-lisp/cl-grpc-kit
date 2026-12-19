@@ -4,7 +4,7 @@
   metadata deadline peer adapter request-type response-type encoding
   (reader (make-frame-reader)) (pending nil) (input-ended-p nil)
   (response-headers nil) (response-trailers nil) (headers-sent-p nil)
-  (cancelled-p nil) (finished-p nil)
+  (cancelled-p nil) (finished-p nil) (terminal nil)
   (lock (sb-thread:make-mutex :name "gRPC call"))
   (changed (sb-thread:make-waitqueue :name "gRPC call changed")))
 

@@ -54,15 +54,29 @@
            (encode-frame (grpc-kit/protobuf:encode-message message)))
   nil)
 
-(defun finish-call (context code message trailers)
-  (let* ((status (list (cons "grpc-status" (write-to-string (status-number code)))
-                       (cons "grpc-message" (encode-status-message message))))
-         (fields (append status (grpc-context-response-trailers context)
-                         (encode-outgoing-metadata trailers))))
-    (if (grpc-context-headers-sent-p context)
-        (funcall (grpc-adapter-trailers (grpc-context-adapter context)) fields)
-        (funcall (grpc-adapter-trailers-only (grpc-context-adapter context)) 200
-                 (append (list (cons "content-type" "application/grpc")) fields)))))
+(progn
+  (defun claim-call-terminal (context code)
+    (sb-thread:with-mutex ((grpc-context-lock context))
+      (unless (or (grpc-context-finished-p context) (grpc-context-terminal context))
+        (setf (grpc-context-terminal context) code)
+        t)))
+
+  (defun finish-call (context code message trailers)
+    (let* ((status (list (cons "grpc-status" (write-to-string (status-number code)))
+                         (cons "grpc-message" (encode-status-message message))))
+           (fields (append status (grpc-context-response-trailers context)
+                           (encode-outgoing-metadata trailers)))
+           (adapter (grpc-context-adapter context)))
+      (if (eq code :deadline-exceeded)
+          (adapter-finish-deadline adapter fields (grpc-context-headers-sent-p context))
+          (if (grpc-context-headers-sent-p context)
+              (funcall (grpc-adapter-trailers adapter) fields)
+              (funcall (grpc-adapter-trailers-only adapter) 200
+                       (append (list (cons "content-type" "application/grpc")) fields))))))
+
+  (defun complete-call (context code message trailers)
+    (when (claim-call-terminal context code)
+      (finish-call context code message trailers))))
 
 (defun invoke-rpc-handler (method handler context)
   (let ((read-one (lambda () (grpc-call-read context)))
