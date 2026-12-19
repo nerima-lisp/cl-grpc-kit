@@ -1,6 +1,6 @@
 (in-package #:grpc-kit)
 
-(defun %client-connect (authority tls trust-anchors)
+(defun %client-connect (authority tls trust-anchors max-control-frames-per-second)
   (let* ((uri (format nil "~A://~A/" (if tls "https" "http") authority))
          (request (http-kit:make-http-request :method "POST" :uri uri))
          (tcp nil))
@@ -16,7 +16,9 @@
             (when (and tls (not (equal "h2" (http-kit/tls:http-tls-selected-alpn-protocol stream))))
               (close stream)
               (error 'grpc-status-error :code :unavailable))
-            (values (http-kit/http2:make-http2-connection :stream stream :close-stream #'close) uri)))
+            (values (http-kit/http2:make-http2-connection :stream stream :close-stream #'close
+                                                         :max-control-frames max-control-frames-per-second
+                                                         :max-control-window 1.0d0) uri)))
       (error (condition)
         (when tcp (ignore-errors (close tcp)))
         (if (typep condition 'grpc-status-error) (error condition)
@@ -63,5 +65,7 @@
            (case (third cause) (7 :unavailable) (8 :cancelled)
                  (11 :resource-exhausted) (12 :permission-denied) (otherwise :internal))
            :unavailable)))
-    (http-kit:http-protocol-error :internal)
+    (http-kit:http-protocol-error
+     (if (eql 11 (http-kit:http-protocol-error-http2-error-code condition))
+         :resource-exhausted :internal))
     (t :unavailable)))

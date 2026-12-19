@@ -8,10 +8,12 @@
   (state :open) (lock (sb-thread:make-mutex :name "gRPC call"))
   (changed (sb-thread:make-waitqueue :name "gRPC call completion")))
 
-(defun make-client-channel (authority &key tls trust-anchors)
-  "Open one HTTP/2 connection to AUTHORITY; TLS uses TRUST-ANCHORS."
+(defun make-client-channel (authority &key tls trust-anchors (max-control-frames-per-second 16384))
+  "Open an HTTP/2 connection to AUTHORITY; TLS uses TRUST-ANCHORS.
+MAX-CONTROL-FRAMES-PER-SECOND is a positive integer and defaults to 16384."
   (check-type authority string)
-  (multiple-value-bind (connection uri) (%client-connect authority tls trust-anchors)
+  (check-type max-control-frames-per-second (integer 1 *))
+  (multiple-value-bind (connection uri) (%client-connect authority tls trust-anchors max-control-frames-per-second)
     (%make-client-channel :connection connection :uri uri)))
 
 (defun close-client-channel (channel)
