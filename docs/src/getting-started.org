@@ -2,37 +2,50 @@
 
 * Requirements
 
-Use SBCL and Nix with flakes enabled.
+Use SBCL and Nix with flakes enabled. From the repository root, enter the development environment with =nix develop=.
 
-* Build and test
+* Run a unary call
 
-From the repository root, run:
+Save the following as =hello.lisp= and run =nix develop -c sbcl --noinform --no-userinit --no-sysinit --script hello.lisp= from the repository root. It starts an h2c server on a free loopback port, sends one request, prints =Hello, Ada!=, and checks that the call ends successfully.
 
-#+begin_src sh
-nix flake check
-#+end_src
-
-* Protocol Buffers
-
-Define a message with field names, field numbers, and wire types. Create instances with keyword arguments and use =encode-message= and =decode-message= to exchange octets.
+The last form exits SBCL and stops the listener with the process. Run this example as a standalone script, not inside a REPL you want to keep. A running HTTP listener cannot yet be stopped gracefully through the public server API; see [[file:reference/scope.org][Known limitations in v0.1]].
 
 #+begin_src lisp
-(grpc-kit/protobuf:define-message person
-  (name 1 :string)
-  (age 2 :int32))
+(require :asdf)
+(asdf:load-system "cl-grpc-kit")
 
-(let* ((person (make-instance (quote person) :name "Ada" :age 37))
-       (octets (grpc-kit/protobuf:encode-message person))
-       (copy (grpc-kit/protobuf:decode-message (quote person) octets)))
-  (name copy))
+(grpc-kit/protobuf:define-message greeting
+  (greeting-text 1 :string))
+
+(grpc-kit:define-service greeter ("Greeter" :package "example")
+  ("SayHello" greeting greeting :unary))
+
+(let ((server (grpc-kit:make-grpc-server))
+      (channel nil))
+  (grpc-kit:register-service
+   server greeter
+   (list (cons "SayHello"
+               (lambda (context request)
+                 (declare (ignore context))
+                 (make-instance 'greeting
+                                :greeting-text (format nil "Hello, ~A!"
+                                                       (greeting-text request)))))))
+  (let ((port (grpc-kit:start-grpc-server server :port 0)))
+    (unwind-protect
+         (progn
+           (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" port)))
+           (let ((call (grpc-kit:open-client-call
+                        channel :path "/example.Greeter/SayHello"
+                        :kind :unary :request-type 'greeting :response-type 'greeting)))
+             (grpc-kit:client-call-send call (make-instance 'greeting :greeting-text "Ada"))
+             (grpc-kit:client-call-end call)
+             (format t "~A~%" (greeting-text (grpc-kit:client-call-receive call)))
+             (assert (eq :end (grpc-kit:client-call-receive call)))))
+      (when channel (grpc-kit:close-client-channel channel)))))
+
+(sb-ext:exit :code 0 :abort t)
 #+end_src
 
-For repeated fields use =:rule :repeated= and a list of values. For maps use =(:map key-type value-type)= with =:rule :map= and a hash table. Nested message fields use =(:message message-name)=. A field with =:rule :optional= or =:oneof group-name= uses =grpc-kit/protobuf:+absent+= when it is not present. Enum definitions introduce numeric constants.
+The service definition forms the path =/example.Greeter/SayHello=. The client sends one =greeting=, half-closes the request, receives one response, and receives =:end= after a successful status. A non-OK status signals =grpc-kit:grpc-status-error=.
 
-* gRPC wire utilities
-
-Use =grpc-kit:encode-frame= to add a five-octet header. A =grpc-kit:frame-reader= accepts arbitrary chunks through =grpc-kit:feed-frame-reader= and returns completed pairs of compression flags and message octets. The default receive limit is 4 MiB.
-
-Status messages use UTF-8 percent encoding. If decoded octets are not valid UTF-8, decoding returns the original wire message unchanged. Received metadata accepts reserved names, while user-supplied metadata rejects them. Metadata entry functions handle text and binary values, and timeout functions convert nanoseconds to and from the gRPC wire format. Compression supports identity and gzip; decompression enforces the receive limit.
-
-The RPC client and server APIs are not available yet.
+For streaming calls, deadlines, metadata, and TLS, see the [[file:reference/api.org][gRPC API reference]].

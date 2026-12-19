@@ -4,9 +4,9 @@
 
 * Overview
 
-cl-grpc-kit provides gRPC and Protocol Buffers support for Common Lisp. The v0.1 design targets SBCL and builds on the nerima-lisp HTTP/2 stack.
+cl-grpc-kit provides a Protocol Buffers codec and gRPC client and server for SBCL. It supports unary and streaming RPCs over h2c and TLS 1.3.
 
-The initial package structure reserves separate Lisp packages for gRPC and Protocol Buffers. RPC framing, the Protocol Buffers codec, and client and server APIs are being added in planned stages.
+Start with the runnable unary example in [[file:docs/src/getting-started.org][Getting Started]]. Read [[file:docs/src/reference/scope.org][Compatibility and Scope]] before deploying a server: peer cancellation, graceful shutdown, and other real HTTP server features require additional cl-http-kit APIs.
 
 * Requirements
 
@@ -26,7 +26,3 @@ Run the checks, including the documentation build, with:
 #+begin_src sh
 nix flake check
 #+end_src
-
-* Scope
-
-The v0.1 plan covers unary, server streaming, client streaming, and bidirectional streaming over h2c and TLS. See the [[file:docs/src/index.org][documentation]] for the staged implementation and compatibility scope.

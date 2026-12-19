@@ -1,5 +1,7 @@
 #+TITLE: Protocol Buffers
 
-The package reserves the Lisp namespace =grpc-kit/protobuf= for a Lisp definition DSL and a wire-format codec. The v0.1 plan does not include reading =.proto= files.
+Define messages in Common Lisp with =grpc-kit/protobuf:define-message=. Each field has a name, field number, and type. The field name is also its accessor, and its keyword names the initial value. See the runnable message definition in [[file:../getting-started.org][Getting Started]].
 
-The DSL and wire format are not implemented in the initial package skeleton.
+Use =grpc-kit/protobuf:encode-message= to produce octets and =grpc-kit/protobuf:decode-message= to decode them. Repeated fields use =:rule :repeated= and a list of values. Map fields use =(:map key-type value-type)= and =:rule :map= with a hash table. Nested message fields use =(:message message-name)=. Optional and oneof fields use =grpc-kit/protobuf:+absent+= when absent.
+
+The library defines a Lisp DSL and wire codec; it does not read =.proto= files or generate Lisp from them.

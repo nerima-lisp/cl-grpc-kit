@@ -6,5 +6,6 @@
 - [[file:src/index.org][Home]]
 - [[file:src/getting-started.org][Getting Started]]
 - [[file:src/guide/protobuf.org][Protocol Buffers]]
+- [[file:src/reference/api.org][gRPC API]]
 - [[file:src/reference/scope.org][Compatibility and Scope]]
 - [[file:src/project/development.org][Development]]
