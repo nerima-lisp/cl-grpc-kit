@@ -231,12 +231,24 @@
               export INTEROP_ROOT=${self}/nix/interop
               exec ${python}/bin/python ${self}/nix/interop/runner.py
             '';
+            interop-server = pkgs.writeShellScript "cl-grpc-kit-interop-server" ''
+              set -euo pipefail
+              export CL_SOURCE_REGISTRY="${client.registryPath}:"
+              export INTEROP_SBCL=${pkgs.sbcl}/bin/sbcl
+              export INTEROP_OPENSSL=${pkgs.openssl}/bin/openssl
+              export INTEROP_ROOT=${self}/nix/interop
+              exec ${python}/bin/python ${self}/nix/interop/server-runner.py
+            '';
           in
           base.apps.${system}
           // {
             interop = {
               type = "app";
               program = "${interop}";
+            };
+            interop-server = {
+              type = "app";
+              program = "${interop-server}";
             };
           }
         );
