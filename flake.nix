@@ -229,7 +229,8 @@
               export CL_SOURCE_REGISTRY="${client.registryPath}:"
               export INTEROP_SBCL=${pkgs.sbcl}/bin/sbcl
               export INTEROP_ROOT=${self}/nix/interop
-              exec ${python}/bin/python ${self}/nix/interop/runner.py
+              ${python}/bin/python ${self}/nix/interop/runner.py
+              exec ${interop-server}
             '';
             interop-server = pkgs.writeShellScript "cl-grpc-kit-interop-server" ''
               set -euo pipefail
