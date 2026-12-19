@@ -4,7 +4,7 @@
   :description "gRPC client and server for Common Lisp"
   :version "0.1.0"
   :license "MIT"
-  :depends-on ("cl-deflate-kit" "cl-codec-kit")
+  :depends-on ("cl-deflate-kit" "cl-codec-kit" "cl-http-kit/http2" "cl-http-kit/network" "cl-http-kit/tls")
   :pathname "src"
   :serial t
   :components ((:file "package")

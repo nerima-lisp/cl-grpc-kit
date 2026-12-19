@@ -232,6 +232,23 @@
         "type": "github"
       }
     },
+    "cl-crypto-kit": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1792829024,
+        "narHash": "sha256-Bn01niMWO8ZHLDX7+63bbwFiXDMQmYVZlkvu5JxejB8=",
+        "owner": "nerima-lisp",
+        "repo": "cl-crypto-kit",
+        "rev": "e6f6a7faf7a1d99a9ed214305821f62f0c00f8d0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nerima-lisp",
+        "ref": "v0.2.2",
+        "repo": "cl-crypto-kit",
+        "type": "github"
+      }
+    },
     "cl-date-kit": {
       "flake": false,
       "locked": {
@@ -359,6 +376,23 @@
     "cl-hpack-codec-kit": {
       "flake": false,
       "locked": {
+        "lastModified": 1792828717,
+        "narHash": "sha256-BlJYkzY36E8nrApkhOEHorJrtvfsrp66jx8OmIYjbrk=",
+        "owner": "nerima-lisp",
+        "repo": "cl-hpack-codec-kit",
+        "rev": "9b40f62b748225c1f9d1afd1d8f42c76a5e92b93",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nerima-lisp",
+        "ref": "v1.1.2",
+        "repo": "cl-hpack-codec-kit",
+        "type": "github"
+      }
+    },
+    "cl-hpack-codec-kit_2": {
+      "flake": false,
+      "locked": {
         "lastModified": 1792558178,
         "narHash": "sha256-+RSxna5uZOyAre2OLFwunic3yWD2vzqxi75/CsHoyGA=",
         "owner": "nerima-lisp",
@@ -373,7 +407,7 @@
         "type": "github"
       }
     },
-    "cl-hpack-codec-kit_2": {
+    "cl-hpack-codec-kit_3": {
       "inputs": {
         "cl-weave": [
           "orgsite",
@@ -401,7 +435,7 @@
         "type": "github"
       }
     },
-    "cl-hpack-codec-kit_3": {
+    "cl-hpack-codec-kit_4": {
       "flake": false,
       "locked": {
         "lastModified": 1792558178,
@@ -418,7 +452,7 @@
         "type": "github"
       }
     },
-    "cl-hpack-codec-kit_4": {
+    "cl-hpack-codec-kit_5": {
       "inputs": {
         "cl-weave": [
           "orgsite",
@@ -453,6 +487,23 @@
     "cl-http-kit": {
       "flake": false,
       "locked": {
+        "lastModified": 1797704004,
+        "narHash": "sha256-E0Wlk2s419Xmc8xC9Xz5b/45sJ+LrjVJxPKPDDjtXyM=",
+        "owner": "nerima-lisp",
+        "repo": "cl-http-kit",
+        "rev": "7c8be0ae9a0bde130f4b909b75ee954d167494c9",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nerima-lisp",
+        "ref": "v0.7.0",
+        "repo": "cl-http-kit",
+        "type": "github"
+      }
+    },
+    "cl-http-kit_2": {
+      "flake": false,
+      "locked": {
         "lastModified": 1797152231,
         "narHash": "sha256-8tl4PHo9Mo1NskCRYQHILoZ+arvzRaeeKfn/CuqDQdc=",
         "owner": "nerima-lisp",
@@ -467,7 +518,7 @@
         "type": "github"
       }
     },
-    "cl-http-kit_2": {
+    "cl-http-kit_3": {
       "flake": false,
       "locked": {
         "lastModified": 1797092863,
@@ -485,8 +536,25 @@
       }
     },
     "cl-http-message-kit": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793098470,
+        "narHash": "sha256-4KUopBhueMlix5D8mSXEF8i3U99bSZzfpUPfM1nlXTU=",
+        "owner": "nerima-lisp",
+        "repo": "cl-http-message-kit",
+        "rev": "1bc39c8659ec282496366d24fab6e5c21096caa2",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nerima-lisp",
+        "ref": "v2.0.1",
+        "repo": "cl-http-message-kit",
+        "type": "github"
+      }
+    },
+    "cl-http-message-kit_2": {
       "inputs": {
-        "cl-hpack-codec-kit": "cl-hpack-codec-kit_2",
+        "cl-hpack-codec-kit": "cl-hpack-codec-kit_3",
         "cl-weave": "cl-weave_4",
         "nixpkgs": "nixpkgs_2",
         "paredit-cli": "paredit-cli_6"
@@ -506,9 +574,9 @@
         "type": "github"
       }
     },
-    "cl-http-message-kit_2": {
+    "cl-http-message-kit_3": {
       "inputs": {
-        "cl-hpack-codec-kit": "cl-hpack-codec-kit_4",
+        "cl-hpack-codec-kit": "cl-hpack-codec-kit_5",
         "cl-weave": "cl-weave_6",
         "nixpkgs": "nixpkgs_3",
         "paredit-cli": "paredit-cli_9"
@@ -1086,6 +1154,23 @@
         "type": "github"
       }
     },
+    "cl-tls-kit": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1793133560,
+        "narHash": "sha256-NXHw8obz+CePWf1trCX/IjXum4oaY9kkmDndYTZzzjI=",
+        "owner": "nerima-lisp",
+        "repo": "cl-tls-kit",
+        "rev": "8ffa71e8690de4f04f81a752412ab2f4e21fd4b1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nerima-lisp",
+        "ref": "v0.5.2",
+        "repo": "cl-tls-kit",
+        "type": "github"
+      }
+    },
     "cl-weave": {
       "inputs": {
         "cl-nix-forge": "cl-nix-forge_2",
@@ -1575,9 +1660,9 @@
         "cl-concurrent-kit": "cl-concurrent-kit",
         "cl-date-kit": "cl-date-kit",
         "cl-host-kit": "cl-host-kit",
-        "cl-hpack-codec-kit": "cl-hpack-codec-kit",
-        "cl-http-kit": "cl-http-kit",
-        "cl-http-message-kit": "cl-http-message-kit",
+        "cl-hpack-codec-kit": "cl-hpack-codec-kit_2",
+        "cl-http-kit": "cl-http-kit_2",
+        "cl-http-message-kit": "cl-http-message-kit_2",
         "cl-json-kit": "cl-json-kit",
         "cl-nix-forge": "cl-nix-forge_6",
         "cl-org-kit": "cl-org-kit_2",
@@ -1607,9 +1692,9 @@
     "orgsite_2": {
       "inputs": {
         "cl-cli": "cl-cli_2",
-        "cl-hpack-codec-kit": "cl-hpack-codec-kit_3",
-        "cl-http-kit": "cl-http-kit_2",
-        "cl-http-message-kit": "cl-http-message-kit_2",
+        "cl-hpack-codec-kit": "cl-hpack-codec-kit_4",
+        "cl-http-kit": "cl-http-kit_3",
+        "cl-http-message-kit": "cl-http-message-kit_3",
         "cl-json-kit": "cl-json-kit_3",
         "cl-nix-forge": "cl-nix-forge_11",
         "cl-org-kit": "cl-org-kit",
@@ -1963,8 +2048,13 @@
     "root": {
       "inputs": {
         "cl-codec-kit": "cl-codec-kit",
+        "cl-crypto-kit": "cl-crypto-kit",
         "cl-deflate-kit": "cl-deflate-kit",
+        "cl-hpack-codec-kit": "cl-hpack-codec-kit",
+        "cl-http-kit": "cl-http-kit",
+        "cl-http-message-kit": "cl-http-message-kit",
         "cl-nix-forge": "cl-nix-forge_4",
+        "cl-tls-kit": "cl-tls-kit",
         "cl-weave": "cl-weave_3",
         "nixpkgs": "nixpkgs",
         "orgsite": "orgsite",
