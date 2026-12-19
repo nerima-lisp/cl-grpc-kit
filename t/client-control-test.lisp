@@ -1,5 +1,10 @@
 (in-package #:grpc-kit/test)
 
+(defun control-test-no-delay (stream)
+  (let ((socket (http-kit/network::%network-stream-socket stream)))
+    (unless socket (error "Missing test socket"))
+    (setf (sb-bsd-sockets:sockopt-tcp-nodelay socket) t)))
+
 (defun control-test-read-exactly (stream size)
   (let ((buffer (make-array size :element-type '(unsigned-byte 8))) (position 0))
     (loop while (< position size)
@@ -12,6 +17,7 @@
   (let ((stream (http-kit/network:accept-http-tcp-stream listener :timeout 5)))
     (unwind-protect
          (progn
+           (control-test-no-delay stream)
            (unless (control-test-read-exactly stream 24) (error "Missing HTTP/2 preface"))
            (write-sequence (http-kit/http2::%h2-frame-wire 4 0 0 #()) stream)
            (finish-output stream)
@@ -52,6 +58,8 @@
            (setf channel (apply #'grpc-kit:make-client-channel
                                 (format nil "127.0.0.1:~D" (http-kit/network:http-network-listener-port listener))
                                 (when limit (list :max-control-frames-per-second limit))))
+           (control-test-no-delay (http-kit/http2::%http2-connection-stream
+                                   (grpc-kit::client-channel-connection channel)))
            (dotimes (index count)
              (declare (ignorable index))
              (let ((call (grpc-kit:open-client-call channel :path "/test.Service/Unary" :kind :unary
