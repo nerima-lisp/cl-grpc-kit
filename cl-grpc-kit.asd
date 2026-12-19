@@ -13,7 +13,8 @@
                (:file "protobuf-scalar") (:file "protobuf-map")
                (:file "protobuf-message") (:file "status")
                (:file "status-codes") (:file "metadata")
-               (:file "timeout") (:file "framing") (:file "compression"))
+               (:file "timeout") (:file "framing") (:file "compression")
+               (:file "client-adapter") (:file "client"))
   :in-order-to ((test-op (test-op "cl-grpc-kit/test"))))
 
 (asdf:defsystem "cl-grpc-kit/test"
@@ -35,7 +36,8 @@
                (:file "status-test") (:file "status-code-test")
                (:file "timeout-test") (:file "metadata-test")
                (:file "framing-test") (:file "framing-multi-test")
-               (:file "compression-test") (:file "compression-input-limit-test"))
+               (:file "compression-test") (:file "compression-input-limit-test")
+               (:file "client-test"))
   :perform (test-op (operation component)
              (declare (ignore operation component))
              (uiop:symbol-call "GRPC-KIT/TEST" "RUN-TESTS")))
