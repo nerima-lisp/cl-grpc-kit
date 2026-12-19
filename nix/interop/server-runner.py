@@ -45,6 +45,9 @@ def exercise(stub, pb):
     finally:
         responses.cancel()
     print("PASS bidi 100 ping-pongs", flush=True)
+
+
+def exercise_memory(stub, pb):
     count = 0
     for count, message in enumerate(stub.Bulk(pb.Empty(), timeout=180), start=1):
         require(message.sequence == count - 1 and message.payload == b"\xa5" * 1024,
@@ -53,7 +56,7 @@ def exercise(stub, pb):
     print("PASS NFR-2 server streaming memory", flush=True)
 
 
-def run_server(root, pb, pb_grpc, mode, cert, key):
+def run_server(root, pb, pb_grpc, mode, cert, key, case):
     process = subprocess.Popen([os.environ["INTEROP_SBCL"], "--script", str(root / "lisp-server.lisp"),
                                 mode, str(cert), str(key)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
@@ -83,7 +86,7 @@ def run_server(root, pb, pb_grpc, mode, cert, key):
         with channel:
             grpc.channel_ready_future(channel).result(timeout=10)
             print(f"Testing grpcio client -> cl-grpc-kit server ({mode})", flush=True)
-            exercise(pb_grpc.TestStub(channel), pb)
+            case(pb_grpc.TestStub(channel), pb)
     finally:
         if process.poll() is None:
             process.stdin.write(b"\n")
@@ -117,11 +120,12 @@ def main():
                         "-addext", "keyUsage=critical,digitalSignature", "-addext", "extendedKeyUsage=serverAuth", "-out", str(cert)], check=True)
         failures = []
         for mode in ("h2c", "tls"):
-            try:
-                run_server(root, pb, pb_grpc, mode, cert, key)
-            except Exception as error:
-                print(f"FAIL {mode}: {error}", file=sys.stderr, flush=True)
-                failures.append(mode)
+            for case in (exercise, exercise_memory):
+                try:
+                    run_server(root, pb, pb_grpc, mode, cert, key, case)
+                except Exception as error:
+                    print(f"FAIL {mode} {case.__name__}: {error!r}", file=sys.stderr, flush=True)
+                    failures.append(f"{mode} {case.__name__}")
         if failures:
             raise RuntimeError(f"server interoperability failed: {', '.join(failures)}")
 
