@@ -37,10 +37,15 @@
   (defun adapter-finish-deadline (adapter headers headers-sent-p)
     (check-type adapter grpc-adapter)
     (check-type headers list)
-    (if headers-sent-p
-        (funcall (grpc-adapter-trailers adapter) headers)
-        (funcall (grpc-adapter-trailers-only adapter) 200
-                 (cons (cons "content-type" "application/grpc") headers))))
+    (handler-case
+        (if headers-sent-p
+            (funcall (grpc-adapter-trailers adapter) headers)
+            (funcall (grpc-adapter-trailers-only adapter) 200
+                     (cons (cons "content-type" "application/grpc") headers)))
+      (http-kit:http-protocol-error (condition)
+        (multiple-value-bind (cancelled reason) (funcall (grpc-adapter-cancelled adapter))
+          (unless (and cancelled (eq condition reason))
+            (error condition))))))
 
   (defun adapter-wake-reader (adapter)
     (funcall (grpc-adapter-wake-reader adapter)))

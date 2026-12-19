@@ -112,3 +112,41 @@
         (when stopper (sb-thread:join-thread stopper))
         (when channel (grpc-kit:close-client-channel channel))
         (grpc-kit:stop-grpc-server server :graceful-timeout 1)))))
+
+(cl-weave:describe "Deadline connection reuse"
+  (cl-weave:it "keeps the channel usable after a server-stream deadline"
+    (let* ((server (grpc-kit:make-grpc-server)) (channel nil)
+           (handlers (sample-handler-table))
+           (entered (sb-thread:make-semaphore))
+           (cancelled (sb-thread:make-semaphore)))
+      (setf (cdr (assoc "Server" handlers :test #'string=))
+            (lambda (context request send)
+              (funcall send request)
+              (sb-thread:signal-semaphore entered)
+              (loop repeat 500
+                    when (grpc-kit:grpc-call-cancelled-p context)
+                      do (sb-thread:signal-semaphore cancelled) (return)
+                    do (sleep 0.01))))
+      (grpc-kit:register-service server sample-service handlers)
+      (unwind-protect
+           (let ((port (grpc-kit:start-grpc-server server)))
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" port)))
+             (let ((call (grpc-kit:open-client-call
+                          channel :path "/helloworld.Greeter/Server" :kind :server-streaming
+                          :request-type 'rpc-sample :response-type 'rpc-sample
+                          :deadline (+ (get-internal-real-time) internal-time-units-per-second))))
+               (grpc-kit:client-call-send call (make-instance 'rpc-sample :rpc-value 12))
+               (grpc-kit:client-call-end call)
+               (cl-weave:expect (sb-thread:wait-on-semaphore entered :timeout 3) :to-be-truthy)
+               (cl-weave:expect (= 12 (rpc-value (grpc-kit:client-call-receive call))) :to-be-truthy)
+               (cl-weave:expect (eq :deadline-exceeded (adapter-test-status call)) :to-be-truthy)
+               (cl-weave:expect (sb-thread:wait-on-semaphore cancelled :timeout 3) :to-be-truthy))
+             (let ((call (grpc-kit:open-client-call
+                          channel :path "/helloworld.Greeter/Unary" :kind :unary
+                          :request-type 'rpc-sample :response-type 'rpc-sample)))
+               (grpc-kit:client-call-send call (make-instance 'rpc-sample :rpc-value 42))
+               (grpc-kit:client-call-end call)
+               (cl-weave:expect (= 42 (rpc-value (grpc-kit:client-call-receive call))) :to-be-truthy)
+               (cl-weave:expect (eq :end (grpc-kit:client-call-receive call)) :to-be-truthy)))
+        (when channel (grpc-kit:close-client-channel channel))
+        (grpc-kit:stop-grpc-server server :graceful-timeout 1)))))
