@@ -56,6 +56,17 @@ def exercise_memory(stub, pb):
     print("PASS NFR-2 server streaming memory", flush=True)
 
 
+def exercise_error(stub, pb):
+    try:
+        stub.Error(pb.Empty(), timeout=10)
+    except grpc.RpcError as error:
+        require(error.code() == grpc.StatusCode.UNKNOWN, f"unexpected status: {error.code()}")
+        require("private handler error" not in error.details(), "handler error text leaked")
+        print("PASS unknown error without leaked details", flush=True)
+        return
+    raise RuntimeError("handler error returned success")
+
+
 def run_server(root, pb, pb_grpc, mode, cert, key, case):
     process = subprocess.Popen([os.environ["INTEROP_SBCL"], "--script", str(root / "lisp-server.lisp"),
                                 mode, str(cert), str(key)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -120,7 +131,7 @@ def main():
                         "-addext", "keyUsage=critical,digitalSignature", "-addext", "extendedKeyUsage=serverAuth", "-out", str(cert)], check=True)
         failures = []
         for mode in ("h2c", "tls"):
-            for case in (exercise, exercise_memory):
+            for case in (exercise, exercise_memory, exercise_error):
                 try:
                     run_server(root, pb, pb_grpc, mode, cert, key, case)
                 except Exception as error:

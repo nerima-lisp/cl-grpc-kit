@@ -7,7 +7,8 @@
   ("ServerStream" interop-message interop-message :server-streaming)
   ("ClientStream" interop-message interop-message :client-streaming)
   ("Bidi" interop-message interop-message :bidi-streaming)
-  ("Bulk" interop-empty interop-message :server-streaming))
+  ("Bulk" interop-empty interop-message :server-streaming)
+  ("Error" interop-empty interop-empty :unary))
 
 (defun bulk-server (send)
   (let ((previous (sb-ext:bytes-consed-between-gcs)) (baseline 0) (peak 0) (collections 0) (hook nil))
@@ -30,7 +31,10 @@
       (setf (sb-ext:bytes-consed-between-gcs) previous))))
 
 (defun server-handlers ()
-  (list (cons "Unary" (lambda (context request)
+  (list (cons "Error" (lambda (context request)
+                        (declare (ignore context request))
+                        (error "private handler error")))
+        (cons "Unary" (lambda (context request)
                         (declare (ignore context))
                         (make-instance 'interop-message :value (1+ (value request)))))
         (cons "ServerStream" (lambda (context request send)
