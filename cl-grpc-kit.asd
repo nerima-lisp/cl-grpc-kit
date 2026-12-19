@@ -39,7 +39,7 @@
                (:file "timeout-test") (:file "metadata-test")
                (:file "framing-test") (:file "framing-multi-test")
                (:file "compression-test") (:file "compression-input-limit-test")
-               (:file "client-test")
+               (:file "client-test") (:file "client-control-test")
                (:file "service-test") (:file "server-test")
                (:file "server-stop-test") (:file "server-status-test")
                (:file "server-cancel-test"))
