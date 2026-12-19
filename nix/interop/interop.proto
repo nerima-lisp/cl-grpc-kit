@@ -18,4 +18,5 @@ service Test {
   rpc Delay(Empty) returns (Empty);
   rpc EmptyUnary(Empty) returns (Empty);
   rpc Bulk(Empty) returns (stream Message);
+  rpc Error(Empty) returns (Empty);
 }
