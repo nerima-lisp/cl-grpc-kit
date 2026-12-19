@@ -2,7 +2,8 @@
 
 (grpc-kit/protobuf:define-message interop-message
   (value 1 :int32)
-  (message-sequence 2 :int32))
+  (message-sequence 2 :int32)
+  (payload 3 :bytes))
 
 (grpc-kit/protobuf:define-message interop-empty)
 
@@ -101,8 +102,42 @@
       (format t "NFR-1: 1000 unary RPCs in ~,3F seconds~%" seconds)
       (unless (< seconds 10) (error "NFR-1 exceeded 10 seconds")))))
 
+(defun streaming-memory (channel)
+  (let ((previous (sb-ext:bytes-consed-between-gcs)) (baseline 0) (peak 0) (gc-peak 0) (collections 0) (hook nil))
+    (unwind-protect
+         (progn
+           (setf (sb-ext:bytes-consed-between-gcs) (* 4 1024 1024))
+           (sb-ext:gc :full t)
+           (setf baseline (sb-kernel:dynamic-usage) peak baseline gc-peak baseline
+                 hook (lambda () (incf collections) (setf gc-peak (max gc-peak (sb-kernel:dynamic-usage)))))
+           (push hook sb-ext:*after-gc-hooks*)
+           (let ((call (grpc-kit:open-client-call channel :path "/interop.Test/Bulk" :kind :server-streaming
+                                                  :request-type 'interop-empty :response-type 'interop-message)))
+             (grpc-kit:client-call-send call (make-instance 'interop-empty))
+             (grpc-kit:client-call-end call)
+             (dotimes (index 102400)
+               (let ((message (grpc-kit:client-call-receive call)))
+                 (setf peak (max peak (sb-kernel:dynamic-usage)))
+                 (unless (and (typep message 'interop-message) (= index (message-sequence message))
+                              (= 1024 (length (payload message)))
+                              (= 165 (aref (payload message) 0))
+                              (= 165 (aref (payload message) 1023)))
+                   (error "invalid bulk response at ~D" index))))
+             (expect-end call))
+           (sb-ext:gc :full t)
+           (format t "NFR-2 client sampled dynamic space: baseline ~D, peak ~D, increase ~D bytes, ~D collections~%"
+                   baseline peak (- peak baseline) collections)
+           (format t "NFR-2 client post-GC peak increase: ~D bytes~%" (- gc-peak baseline))
+           (unless (> collections 1) (error "NFR-2 did not observe automatic collections"))
+           (unless (and (< (- peak baseline) (* 64 1024 1024))
+                        (< (- gc-peak baseline) (* 64 1024 1024)))
+             (error "NFR-2 client memory exceeded 64 MiB")))
+      (when hook (setf sb-ext:*after-gc-hooks* (remove hook sb-ext:*after-gc-hooks*)))
+      (setf (sb-ext:bytes-consed-between-gcs) previous))))
+
 (defparameter *interop-cases*
   (list (cons "four RPC kinds" #'four-rpc-kinds)
         (cons "deadline" #'deadline-case)
         (cons "ten concurrent server streams" #'concurrent-case)
-        (cons "NFR-1 unary latency" #'unary-speed)))
+        (cons "NFR-1 unary latency" #'unary-speed)
+        (cons "NFR-2 client streaming memory" #'streaming-memory)))

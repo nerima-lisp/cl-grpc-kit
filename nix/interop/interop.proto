@@ -4,6 +4,7 @@ package interop;
 message Message {
   int32 value = 1;
   int32 sequence = 2;
+  bytes payload = 3;
 }
 
 message Empty {}
@@ -16,4 +17,5 @@ service Test {
   rpc Concurrent(Message) returns (stream Message);
   rpc Delay(Empty) returns (Empty);
   rpc EmptyUnary(Empty) returns (Empty);
+  rpc Bulk(Empty) returns (stream Message);
 }

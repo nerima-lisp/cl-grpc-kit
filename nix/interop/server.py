@@ -38,6 +38,11 @@ def start(pb, pb_grpc):
         def EmptyUnary(self, request, context):
             return pb.Empty()
 
+        def Bulk(self, request, context):
+            payload = bytes([165]) * 1024
+            for sequence in range(102400):
+                yield pb.Message(sequence=sequence, payload=payload)
+
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
     pb_grpc.add_TestServicer_to_server(Servicer(), server)
     port = server.add_insecure_port("127.0.0.1:0")

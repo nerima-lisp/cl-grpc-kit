@@ -22,7 +22,7 @@ def main():
         server, port, cancelled = start(pb, pb_grpc)
         try:
             result = subprocess.run([os.environ["INTEROP_SBCL"], "--script", str(root / "client-runner.lisp"), str(port)],
-                                    timeout=120)
+                                    timeout=600)
             if not cancelled.wait(2):
                 raise RuntimeError("server did not observe deadline cancellation")
             print("PASS server observed deadline cancellation", flush=True)
