@@ -44,4 +44,76 @@
       (handler-case (grpc-kit::serve-grpc-call server "/missing" nil adapter)
         (grpc-kit:grpc-status-error () (setf rejected t)))
       (cl-weave:expect rejected :to-be-truthy)
-      (cl-weave:expect (equal (reverse events) (quote (:stop :force))) :to-be-truthy))))
+      (cl-weave:expect (equal (reverse events) (quote (:stop :force))) :to-be-truthy)))
+  (cl-weave:it "waits for a concurrent shutdown to finish"
+               (let* ((server (grpc-kit:make-grpc-server))
+                      (entered (sb-thread:make-semaphore))
+                      (release (sb-thread:make-semaphore))
+                      (started (sb-thread:make-semaphore))
+                      (done (sb-thread:make-semaphore))
+                      (first nil)
+                      (second nil))
+                 (setf (grpc-kit::grpc-server-listener server) (grpc-kit::make-grpc-listener-adapter
+                                                                :stop-accepting
+                                                                (lambda ())
+                                                                :force-shutdown
+                                                                (lambda ()
+                                                                  (sb-thread:signal-semaphore
+                                                                   entered)
+                                                                  (sb-thread:wait-on-semaphore
+                                                                   release
+                                                                   :timeout
+                                                                   3))))
+                 (unwind-protect
+                      (progn
+                        (setf first (sb-thread:make-thread
+                                     (lambda ()
+                                       (grpc-kit:stop-grpc-server server
+                                                                  :graceful-timeout
+                                                                  1))))
+                        (cl-weave:expect
+                         (sb-thread:wait-on-semaphore entered :timeout 2)
+                         :to-be-truthy)
+                        (setf second (sb-thread:make-thread
+                                      (lambda ()
+                                        (sb-thread:signal-semaphore started)
+                                        (grpc-kit:stop-grpc-server server
+                                                                   :graceful-timeout
+                                                                   1)
+                                        (sb-thread:signal-semaphore done))))
+                        (cl-weave:expect
+                         (sb-thread:wait-on-semaphore started :timeout 2)
+                         :to-be-truthy)
+                        (cl-weave:expect
+                         (not (sb-thread:wait-on-semaphore done :timeout 0.1))
+                         :to-be-truthy)
+                        (sb-thread:signal-semaphore release)
+                        (cl-weave:expect
+                         (sb-thread:wait-on-semaphore done :timeout 2)
+                         :to-be-truthy))
+                   (sb-thread:signal-semaphore release)
+                   (when first
+                     (sb-thread:join-thread first :timeout 3 :default nil))
+                   (when second
+                     (sb-thread:join-thread second :timeout 3 :default nil)))))
+  (cl-weave:it "forces cleanup when listener shutdown fails"
+               (let* ((server (grpc-kit:make-grpc-server))
+                      (forced 0)
+                      (errors 0)
+                      (listener
+                       (grpc-kit::make-grpc-listener-adapter :stop-accepting
+                                                             (lambda ()
+                                                               (error
+                                                                "listener failure"))
+                                                             :force-shutdown
+                                                             (lambda ()
+                                                               (incf forced)))))
+                 (setf (grpc-kit::grpc-server-listener server) listener)
+                 (loop repeat 2
+                       do (handler-case (grpc-kit:stop-grpc-server server
+                                                                   :graceful-timeout
+                                                                   0)
+                            (error ()
+                              (incf errors))))
+                 (cl-weave:expect (= forced 1) :to-be-truthy)
+                 (cl-weave:expect (= errors 2) :to-be-truthy))))

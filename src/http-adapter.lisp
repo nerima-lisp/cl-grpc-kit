@@ -63,8 +63,34 @@
       (when (eq transport :https)
         (setf arguments (append arguments (list :certificate-chain certificate-chain
                                                 :private-key private-key))))
-      (let ((listener (apply (function http-kit:make-http-server) arguments)))
+      (let* ((lock (sb-thread:make-mutex))
+             (wait (sb-thread:make-waitqueue))
+             (coordinator nil)
+             (listener (apply (function http-kit:make-http-server)
+                              (append arguments
+                                      (list :on-event
+                                            (lambda (event)
+                                              (when (eq (getf event :type) :listener-stopped)
+                                                (sb-thread:with-mutex (lock)
+                                                  (setf coordinator sb-thread:*current-thread*)
+                                                  (sb-thread:condition-broadcast wait)))))))))
         (make-grpc-listener-adapter
          :start (lambda () (http-kit:start-http-server listener) (http-kit:http-server-port listener))
          :stop-accepting (lambda () (http-kit:stop-http-server-listener listener))
-         :force-shutdown (lambda () (http-kit:stop-http-server listener :graceful-timeout 0.001)))))))
+         :force-shutdown
+         (lambda ()
+           (http-kit:stop-http-server listener :graceful-timeout 0.001)
+           (let ((deadline (+ (get-internal-real-time) (* 2 internal-time-units-per-second))))
+             (sb-thread:with-mutex (lock)
+               (loop for remaining = (/ (- deadline (get-internal-real-time))
+                                        internal-time-units-per-second)
+                     while (and (null coordinator) (plusp remaining))
+                     do (unless (sb-thread:condition-wait wait lock :timeout remaining) (error "HTTP server shutdown timed out"))))
+             (unless coordinator (error "HTTP server shutdown timed out"))
+             (multiple-value-bind (value status)
+                 (sb-thread:join-thread coordinator
+                                        :timeout (max 0 (/ (- deadline (get-internal-real-time))
+                                                           internal-time-units-per-second))
+                                        :default nil)
+               (declare (ignore value))
+               (when status (error "HTTP server shutdown coordinator did not finish: ~A" status))))))))))
