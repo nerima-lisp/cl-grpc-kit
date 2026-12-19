@@ -30,6 +30,31 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    cl-http-kit = {
+      url = "github:nerima-lisp/cl-http-kit/v0.7.0";
+      flake = false;
+    };
+
+    cl-http-message-kit = {
+      url = "github:nerima-lisp/cl-http-message-kit/v2.0.1";
+      flake = false;
+    };
+
+    cl-hpack-codec-kit = {
+      url = "github:nerima-lisp/cl-hpack-codec-kit/v1.1.2";
+      flake = false;
+    };
+
+    cl-tls-kit = {
+      url = "github:nerima-lisp/cl-tls-kit/v0.5.2";
+      flake = false;
+    };
+
+    cl-crypto-kit = {
+      url = "github:nerima-lisp/cl-crypto-kit/v0.2.2";
+      flake = false;
+    };
+
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -45,6 +70,11 @@
       cl-weave,
       cl-deflate-kit,
       cl-codec-kit,
+      cl-http-kit,
+      cl-http-message-kit,
+      cl-hpack-codec-kit,
+      cl-tls-kit,
+      cl-crypto-kit,
       treefmt-nix,
     }:
     let
@@ -72,11 +102,69 @@
         ctx:
         let
           forge = cl-nix-forge.lib.${ctx.system};
+          externalLispDependencies =
+            map
+              (
+                drv:
+                forge.fromNixpkgsLisp {
+                  inherit drv;
+                  lispImplementation = "sbcl";
+                }
+              )
+              (
+                with ctx.pkgs.sbclPackages;
+                [
+                  alexandria
+                  bordeaux-threads
+                  global-vars
+                  trivial-features
+                  trivial-garbage
+                ]
+              );
           clDeflateKit = forge.lispDerivation {
             pname = "cl-deflate-kit";
             version = "0.5.0";
             lispSystem = "cl-deflate-kit";
             src = cl-deflate-kit.outPath;
+          };
+          clHpackCodecKit = forge.lispDerivation {
+            pname = "cl-hpack-codec-kit";
+            version = "1.1.2";
+            lispSystem = "cl-hpack-codec-kit";
+            src = cl-hpack-codec-kit.outPath;
+          };
+          clHttpMessageKit = forge.lispDerivation {
+            pname = "cl-http-message-kit";
+            version = "2.0.1";
+            lispSystem = "cl-http-message-kit";
+            src = cl-http-message-kit.outPath;
+            lispDependencies = [ clHpackCodecKit ];
+          };
+          clCryptoKit = forge.lispDerivation {
+            pname = "cl-crypto-kit";
+            version = "0.2.2";
+            lispSystem = "cl-crypto-kit";
+            src = cl-crypto-kit.outPath;
+          };
+          clTlsKit = forge.lispDerivation {
+            pname = "cl-tls-kit";
+            version = "0.5.2";
+            lispSystem = "cl-tls-kit";
+            src = cl-tls-kit.outPath;
+            lispDependencies = [ clCryptoKit ] ++ externalLispDependencies;
+          };
+          clHttpKit = forge.lispDerivation {
+            pname = "cl-http-kit";
+            version = "0.7.0";
+            lispSystem = "cl-http-kit/tls";
+            src = cl-http-kit.outPath;
+            lispDependencies = [
+              clHttpMessageKit
+              clHpackCodecKit
+              clTlsKit
+              clCryptoKit
+            ]
+            ++ externalLispDependencies;
           };
           clCodecKit = forge.lispDerivation {
             pname = "cl-codec-kit";
@@ -88,7 +176,13 @@
         [
           clDeflateKit
           clCodecKit
-        ];
+          clHttpKit
+          clHttpMessageKit
+          clHpackCodecKit
+          clTlsKit
+          clCryptoKit
+        ]
+        ++ externalLispDependencies;
 
       lispCheckDependencies = ctx: [
         cl-weave.packages.${ctx.system}.cl-weave
