@@ -14,7 +14,7 @@ The real HTTP server adapter depends on APIs that cl-http-kit v0.7.0 does not ye
 
 Additional cl-http-kit APIs are pending. Do not rely on these server behaviors until the adapter is updated.
 
-The client uses cl-http-kit v0.7.0's default incoming HTTP/2 control-frame budget of 100 frames per one-second window. Exceeding the budget closes the connection with GOAWAY. The channel API does not expose a setting for this budget; high-rate RPC traffic can reach it.
+The client limits incoming HTTP/2 control frames to 16384 per second by default. Set =:max-control-frames-per-second= on the channel to a positive integer to change this limit. When the limit is exceeded, the connection sends GOAWAY and HTTP/2 error code 11 maps to =:resource-exhausted=.
 
 TLS uses server authentication only. TLS 1.2 and mutual TLS (mTLS) are not supported by the underlying TLS implementation. The server supports ECDSA P-256 and Ed25519 keys, not RSA server keys.
 

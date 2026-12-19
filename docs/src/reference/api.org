@@ -17,7 +17,7 @@ The context exposes request metadata through =grpc-kit:grpc-context-metadata= an
 
 * Make a call
 
-=grpc-kit:make-client-channel= opens a connection from an authority of the form =host:port=. Pass =:tls t= for TLS and =:trust-anchors= for the trusted certificate objects. Close the channel with =grpc-kit:close-client-channel=.
+=grpc-kit:make-client-channel= opens a connection from an authority of the form =host:port=. Pass =:tls t= for TLS and =:trust-anchors= for the trusted certificate objects. Set =:max-control-frames-per-second= to a positive integer to limit incoming HTTP/2 control frames; the default is 16384. Close the channel with =grpc-kit:close-client-channel=.
 
 =grpc-kit:open-client-call= takes the method =:path=, request and response type symbols, and =:kind=. Send messages with =grpc-kit:client-call-send= and half-close the request with =grpc-kit:client-call-end=. =grpc-kit:client-call-receive= returns a decoded response, then =:end= after a successful status. For streaming calls, send or receive as many messages as the method requires. =grpc-kit:cancel-client-call= cancels a call.
 
