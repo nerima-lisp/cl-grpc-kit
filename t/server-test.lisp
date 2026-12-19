@@ -1,0 +1,45 @@
+(in-package #:grpc-kit/test)
+
+(defun sample-handler-table ()
+  (list (cons "Unary" (lambda (context request) (declare (ignore context)) request))
+        (cons "SayHello" (lambda (context request) (declare (ignore context)) request))
+        (cons "Server" (lambda (context request send)
+                         (declare (ignore context)) (funcall send request) (funcall send request)))
+        (cons "Client" (lambda (context read)
+                         (declare (ignore context))
+                         (make-instance (quote rpc-sample)
+                           :rpc-value (loop for message = (funcall read) while message sum (rpc-value message)))))
+        (cons "Bidi" (lambda (context read send)
+                       (declare (ignore context))
+                       (loop for message = (funcall read) while message do (funcall send message))))))
+
+(defun exercise-rpc (method inputs)
+  (let ((server (grpc-kit:make-grpc-server)) (writes nil) (trailers nil)
+        (chunks (mapcar (lambda (value)
+                          (grpc-kit:encode-frame
+                           (grpc-kit/protobuf:encode-message
+                            (make-instance (quote rpc-sample) :rpc-value value)))) inputs)))
+    (grpc-kit:register-service server sample-service (sample-handler-table))
+    (let ((adapter (grpc-kit::make-grpc-adapter
+                    :headers (lambda (status headers) (declare (ignore status headers)))
+                    :trailers-only (lambda (status headers) (declare (ignore status)) (setf trailers headers))
+                    :trailers (lambda (headers) (setf trailers headers))
+                    :read (lambda () (if chunks (pop chunks) :end))
+                    :write (lambda (frame) (push frame writes))
+                    :reset (lambda () nil) :cancelled (lambda () nil) :peer (lambda () nil))))
+      (grpc-kit::serve-grpc-call server (concatenate (quote string) "/helloworld.Greeter/" method)
+                                 (list (http-kit:make-http-header "content-type" "application/grpc")) adapter)
+      (values (mapcar (lambda (frame)
+                        (let* ((reader (grpc-kit:make-frame-reader))
+                               (decoded (first (grpc-kit:feed-frame-reader reader frame))))
+                          (rpc-value (grpc-kit/protobuf:decode-message (quote rpc-sample) (cdr decoded)))))
+                      (nreverse writes))
+              (cdr (assoc "grpc-status" trailers :test (function string=)))))))
+
+(cl-weave:describe "gRPC server dispatch"
+  (cl-weave:it "supports all four call shapes"
+    (dolist (case (quote (("Unary" (7) (7)) ("Server" (7) (7 7))
+                         ("Client" (2 3) (5)) ("Bidi" (2 3) (2 3)))))
+      (multiple-value-bind (actual status) (exercise-rpc (first case) (second case))
+        (cl-weave:expect (equal actual (third case)) :to-be-truthy)
+        (cl-weave:expect (string= status "0") :to-be-truthy)))))
