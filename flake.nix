@@ -84,7 +84,8 @@
         "aarch64-darwin"
       ];
     in
-    cl-nix-forge.lib.${builtins.head systems}.mkPackageFlake {
+    let
+      base = cl-nix-forge.lib.${builtins.head systems}.mkPackageFlake {
       inherit self systems nixpkgs;
 
       pname = "cl-grpc-kit";
@@ -207,5 +208,24 @@
       docs.root = ./docs;
       docs.orgsite = orgsite;
       treefmt.evalModule = treefmt-nix.lib.evalModule;
+      };
+    in
+    base
+    // {
+      apps = base.apps // lib.genAttrs systems (system:
+        let
+          pkgs = nixpkgs.legacyPackages.${system};
+          python = pkgs.python3.withPackages (p: [ p.grpcio p.grpcio-tools ]);
+          client = base.packages.${system}.default;
+          interop = pkgs.writeShellScript "cl-grpc-kit-interop" ''
+            set -euo pipefail
+            cd ${self}
+            export CL_SOURCE_REGISTRY="${client.registryPath}:"
+            export INTEROP_SBCL=${pkgs.sbcl}/bin/sbcl
+            export INTEROP_ROOT=${self}/nix/interop
+            exec ${python}/bin/python ${self}/nix/interop/runner.py
+          '';
+        in
+        base.apps.${system} // { interop = { type = "app"; program = "${interop}"; }; });
     };
 }

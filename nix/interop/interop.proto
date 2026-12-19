@@ -1,0 +1,19 @@
+syntax = "proto3";
+package interop;
+
+message Message {
+  int32 value = 1;
+  int32 sequence = 2;
+}
+
+message Empty {}
+
+service Test {
+  rpc Unary(Message) returns (Message);
+  rpc ServerStream(Message) returns (stream Message);
+  rpc ClientStream(stream Message) returns (Message);
+  rpc Bidi(stream Message) returns (stream Message);
+  rpc Concurrent(Message) returns (stream Message);
+  rpc Delay(Empty) returns (Empty);
+  rpc EmptyUnary(Empty) returns (Empty);
+}
