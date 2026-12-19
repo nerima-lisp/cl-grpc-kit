@@ -67,9 +67,9 @@ def exercise_error(stub, pb):
     raise RuntimeError("handler error returned success")
 
 
-def run_server(root, pb, pb_grpc, mode, cert, key, case):
+def run_server(root, pb, pb_grpc, mode, cert, key, case, shutdown="internal"):
     process = subprocess.Popen([os.environ["INTEROP_SBCL"], "--script", str(root / "lisp-server.lisp"),
-                                mode, str(cert), str(key)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                                mode, str(cert), str(key), shutdown], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         deadline = time.monotonic() + 60
         output = b""
@@ -102,12 +102,17 @@ def run_server(root, pb, pb_grpc, mode, cert, key, case):
         if process.poll() is None:
             process.stdin.write(b"\n")
             process.stdin.flush()
+            started = time.monotonic()
             try:
-                process.wait(timeout=5)
+                process.wait(timeout=20)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-                raise RuntimeError("server did not shut down within five seconds")
+                raise RuntimeError(f"{mode} {shutdown} server shutdown exceeded 20 seconds")
+            elapsed = time.monotonic() - started
+            print(f"{mode} {shutdown} server shutdown: {elapsed:.3f} seconds", flush=True)
+            if elapsed > 5:
+                raise RuntimeError(f"{mode} {shutdown} server shutdown took {elapsed:.3f} seconds")
         if process.returncode:
             raise RuntimeError(f"server exited with status {process.returncode}")
         process.stdin.close()
@@ -137,6 +142,11 @@ def main():
                 except Exception as error:
                     print(f"FAIL {mode} {case.__name__}: {error!r}", file=sys.stderr, flush=True)
                     failures.append(f"{mode} {case.__name__}")
+        try:
+            run_server(root, pb, pb_grpc, "tls", cert, key, exercise_error, shutdown="public")
+        except Exception as error:
+            print(f"FAIL tls public shutdown: {error!r}", file=sys.stderr, flush=True)
+            failures.append("tls public shutdown")
         if failures:
             raise RuntimeError(f"server interoperability failed: {', '.join(failures)}")
 
