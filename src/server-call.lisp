@@ -17,6 +17,10 @@
           metadata))
 
 (defun call-ensure-headers (context)
+  (when (or (grpc-context-terminal context)
+            (grpc-context-cancelled-p context)
+            (funcall (grpc-adapter-cancelled (grpc-context-adapter context))))
+    (error (quote grpc-status-error) :code :cancelled))
   (unless (grpc-context-headers-sent-p context)
     (funcall (grpc-adapter-headers (grpc-context-adapter context)) 200
              (append (list (cons "content-type" "application/grpc")
@@ -48,10 +52,10 @@
   (check-type context grpc-context)
   (unless (typep message (grpc-context-response-type context))
     (error (quote grpc-status-error) :code :internal))
-  (when (grpc-call-cancelled-p context) (error (quote grpc-status-error) :code :cancelled))
-  (call-ensure-headers context)
-  (funcall (grpc-adapter-write (grpc-context-adapter context))
-           (encode-frame (grpc-kit/protobuf:encode-message message)))
+  (let ((frame (encode-frame (grpc-kit/protobuf:encode-message message))))
+    (sb-thread:with-mutex ((grpc-context-lock context))
+      (call-ensure-headers context)
+      (funcall (grpc-adapter-write (grpc-context-adapter context)) frame)))
   nil)
 
 (progn

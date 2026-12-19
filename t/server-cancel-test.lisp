@@ -70,4 +70,58 @@
         (cl-weave:expect (equal status "4") :to-be-truthy)
         (cl-weave:expect observed :to-be-truthy)
         (cl-weave:expect (equal (reverse events) (quote (:trailers :wake))) :to-be-truthy)
-        (cl-weave:expect (null failure) :to-be-truthy)))))
+        (cl-weave:expect (null failure) :to-be-truthy))))
+  (cl-weave:it "rejects data while deadline trailers are being sent"
+    (let* ((entered (sb-thread:make-semaphore :count 0))
+           (release (sb-thread:make-semaphore :count 0))
+           (events nil) (result nil)
+           (adapter (grpc-kit::make-grpc-adapter
+                     :trailers (lambda (fields)
+                                 (push (cdr (assoc "grpc-status" fields :test #'string=)) events)
+                                 (sb-thread:signal-semaphore entered)
+                                 (sb-thread:wait-on-semaphore release))
+                     :write (lambda (bytes) (declare (ignore bytes)) (push :data events))
+                     :wake-reader (lambda () nil)
+                     :cancelled (lambda () nil)))
+           (context (grpc-kit::%make-grpc-context :adapter adapter
+                     :response-type 'rpc-sample :headers-sent-p t))
+           (worker (sb-thread:make-thread
+                    (lambda () (grpc-kit::cancel-call context :deadline-exceeded)))))
+      (sb-thread:wait-on-semaphore entered)
+      (unwind-protect
+           (setf result
+                 (handler-case
+                     (progn (grpc-kit:grpc-call-write context (make-instance 'rpc-sample)) :sent)
+                   (grpc-kit:grpc-status-error (condition) (grpc-kit:grpc-status-code condition))))
+        (sb-thread:signal-semaphore release)
+        (sb-thread:join-thread worker))
+      (cl-weave:expect (eq result :cancelled) :to-be-truthy)
+      (cl-weave:expect (equal events '("4")) :to-be-truthy)))
+  (cl-weave:it "finishes an in-flight data write before deadline trailers"
+    (let* ((entered (sb-thread:make-semaphore :count 0))
+           (release (sb-thread:make-semaphore :count 0))
+           (events nil) (lock-was-free nil)
+           (adapter (grpc-kit::make-grpc-adapter
+                     :trailers (lambda (fields) (declare (ignore fields)) (push :trailers events))
+                     :write (lambda (bytes)
+                              (declare (ignore bytes))
+                              (push :write-start events)
+                              (sb-thread:signal-semaphore entered)
+                              (sb-thread:wait-on-semaphore release)
+                              (push :write-end events))
+                     :wake-reader (lambda () nil) :cancelled (lambda () nil)))
+           (context (grpc-kit::%make-grpc-context :adapter adapter
+                     :response-type 'rpc-sample :headers-sent-p t))
+           (writer (sb-thread:make-thread
+                    (lambda () (grpc-kit:grpc-call-write context (make-instance 'rpc-sample)))))
+           (finisher nil))
+      (sb-thread:wait-on-semaphore entered)
+      (setf lock-was-free (sb-thread:grab-mutex (grpc-kit::grpc-context-lock context) :waitp nil))
+      (when lock-was-free (sb-thread:release-mutex (grpc-kit::grpc-context-lock context)))
+      (setf finisher (sb-thread:make-thread
+                      (lambda () (grpc-kit::cancel-call context :deadline-exceeded))))
+      (sb-thread:signal-semaphore release)
+      (sb-thread:join-thread writer)
+      (sb-thread:join-thread finisher)
+      (cl-weave:expect (null lock-was-free) :to-be-truthy)
+      (cl-weave:expect (equal (reverse events) '(:write-start :write-end :trailers)) :to-be-truthy))))
