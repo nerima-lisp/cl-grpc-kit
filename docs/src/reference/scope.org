@@ -4,17 +4,11 @@ cl-grpc-kit v0.1 targets SBCL, Protocol Buffers, and gRPC over HTTP/2. It provid
 
 * Known limitations in v0.1
 
-The real HTTP server adapter depends on APIs that cl-http-kit v0.7.0 does not yet expose:
-
-- Peer address: =grpc-kit:grpc-context-peer= returns =nil=.
-- Trailers-Only: a response that must end before response headers, including an unknown method, signals =grpc-kit:grpc-adapter-unsupported= instead of returning the intended gRPC status.
-- Peer cancellation: =grpc-kit:grpc-call-cancelled-p= cannot observe a client's RST_STREAM through the current adapter.
-- Deadline expiry: the server cannot reliably wake a blocked stream reader after sending a status; if response headers have not been sent, the Trailers-Only limitation also applies. A blocked response write can delay deadline handling.
-- Shutdown: stopping only the listener is unsupported. =grpc-kit:stop-grpc-server= signals =grpc-kit:grpc-adapter-unsupported= for a running HTTP listener, so graceful shutdown and forced completion of outstanding calls are not available through that function.
-
-Additional cl-http-kit APIs are pending. Do not rely on these server behaviors until the adapter is updated.
+The HTTP server adapter requires cl-http-kit newer than v0.7.0. A blocked response write can delay deadline handling.
 
 The client limits incoming HTTP/2 control frames to 16384 per second by default. Set =:max-control-frames-per-second= on the channel to a positive integer to change this limit. When the limit is exceeded, the connection sends GOAWAY and HTTP/2 error code 11 maps to =:resource-exhausted=.
+
+The server also defaults to 16384 incoming HTTP/2 control frames other than RST_STREAM per second, allowing control traffic from active streaming calls while retaining a flood limit. Set =:max-control-frames-per-second= on =start-grpc-server= to a positive integer to change the limit. When it is exceeded, the server closes the connection with GOAWAY and HTTP/2 error code 11.
 
 TLS uses server authentication only. TLS 1.2 and mutual TLS (mTLS) are not supported by the underlying TLS implementation. The server supports ECDSA P-256 and Ed25519 keys, not RSA server keys.
 

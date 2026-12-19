@@ -95,14 +95,17 @@
     nil))
 
 (defun start-grpc-server (server &key (host "127.0.0.1") (port 0) (transport :h2c)
-                                      certificate-chain private-key)
+                                      certificate-chain private-key
+                                      (max-control-frames-per-second 16384))
   (check-type server grpc-server)
   (check-type host string)
   (check-type port (integer 0 65535))
+  (check-type max-control-frames-per-second (integer 1 *))
   (let ((listener (make-http-listener-adapter
                    host port transport certificate-chain private-key
                    (lambda (path headers adapter)
-                     (serve-grpc-call server path headers adapter)))))
+                     (serve-grpc-call server path headers adapter))
+                   :max-control-frames-per-second max-control-frames-per-second)))
     (sb-thread:with-mutex ((grpc-server-lock server))
       (when (or (grpc-server-listener server) (grpc-server-stopping-p server))
         (error "Server already started"))

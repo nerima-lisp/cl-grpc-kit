@@ -51,8 +51,10 @@
   (defun adapter-force-shutdown (listener)
     (funcall (grpc-listener-adapter-force-shutdown listener)))
 
-  (defun make-http-listener-adapter (host port transport certificate-chain private-key dispatch)
+  (defun make-http-listener-adapter (host port transport certificate-chain private-key dispatch
+                                     &key (max-control-frames-per-second 16384))
     (let ((arguments (list :transport transport :host host :port port
+                           :http2-max-control-frames max-control-frames-per-second
                            :stream-handler
                            (lambda (request stream)
                              (funcall dispatch (http-kit:http-request-target request)
