@@ -26,13 +26,14 @@
                                                   (ash (aref header 7) 8) (aref header 8)))
                  do (unless (control-test-read-exactly stream size) (return))
                     (when (and (= type 0) (logbitp 0 flags))
-                      (dotimes (index updates)
-                        (declare (ignorable index))
-                        (write-sequence (http-kit/http2::%h2-frame-wire 8 0 0 #(0 0 0 1)) stream))
                       (write-sequence
-                       (http-kit/http2::%h2-frame-wire
-                        1 5 id (http-kit/http2::%h2-encode-header-block
-                                '((":status" . "200") ("grpc-status" . "0")))) stream)
+                       (apply #'concatenate '(vector (unsigned-byte 8))
+                              (append (loop repeat updates collect
+                                            (http-kit/http2::%h2-frame-wire 8 0 0 #(0 0 0 1)))
+                                      (list (http-kit/http2::%h2-frame-wire
+                                             1 5 id (http-kit/http2::%h2-encode-header-block
+                                                     '((":status" . "200") ("grpc-status" . "0")))))))
+                       stream)
                       (finish-output stream)
                       (incf completed)))
            (sb-thread:wait-on-semaphore done :timeout 5))
