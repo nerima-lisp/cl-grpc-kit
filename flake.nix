@@ -193,11 +193,13 @@
       overrideOutputs = ctx: {
         apps.test = {
           type = "app";
-          program = lib.getExe (ctx.pkgs.writeShellApplication {
-            name = "cl-grpc-kit-test-with-openssl";
-            runtimeInputs = [ ctx.pkgs.openssl ];
-            text = ''exec ${ctx.generated.apps.test.program} "$@"'';
-          });
+          program = lib.getExe (
+            ctx.pkgs.writeShellApplication {
+              name = "cl-grpc-kit-test-with-openssl";
+              runtimeInputs = [ ctx.pkgs.openssl ];
+              text = ''exec ${ctx.generated.apps.test.program} "$@"'';
+            }
+          );
         };
       };
 
