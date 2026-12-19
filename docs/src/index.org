@@ -1,16 +1,12 @@
 #+TITLE: cl-grpc-kit
 
-
 * gRPC for Common Lisp
 
-cl-grpc-kit is a Common Lisp package for gRPC clients and servers. The implementation will use the nerima-lisp HTTP/2 transport and include a Protocol Buffers implementation.
-
-* RPC types
-
-The planned v0.1 API covers unary, server streaming, client streaming, and bidirectional streaming RPCs.
+cl-grpc-kit provides Protocol Buffers and gRPC over HTTP/2 for SBCL. The client and server support unary, server streaming, client streaming, and bidirectional streaming calls over h2c and TLS.
 
 * Start here
 
-- [[file:getting-started.org][Getting Started]]
-- [[file:guide/protobuf.org][Protocol Buffers]]
-- [[file:reference/scope.org][Compatibility and Scope]]
+- [[file:getting-started.org][Getting Started]] runs a unary client and server.
+- [[file:guide/protobuf.org][Protocol Buffers]] describes message definitions.
+- [[file:reference/api.org][gRPC API]] describes calls, metadata, and deadlines.
+- [[file:reference/scope.org][Compatibility and Scope]] lists supported features and known limitations.

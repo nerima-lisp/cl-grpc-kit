@@ -1,7 +1,23 @@
 #+TITLE: Compatibility and Scope
 
-The v0.1 plan targets SBCL and the gRPC protocol over HTTP/2. It covers h2c and TLS, with unary, server streaming, client streaming, and bidirectional streaming RPCs.
+cl-grpc-kit v0.1 targets SBCL, Protocol Buffers, and gRPC over HTTP/2. It provides unary and three streaming call shapes over h2c and TLS 1.3. The supported compression encodings are identity and gzip. The receive limit for a message is 4 MiB.
 
-The planned compression encodings are identity and gzip. TLS uses TLS 1.3 with server authentication. The plan excludes TLS 1.2, mutual TLS, automatic retries, health checks, reflection, interceptors, and load balancing.
+* Known limitations in v0.1
 
-These items describe the target scope. The initial package skeleton does not yet implement the RPC API.
+The real HTTP server adapter depends on APIs that cl-http-kit v0.7.0 does not yet expose:
+
+- Peer address: =grpc-kit:grpc-context-peer= returns =nil=.
+- Trailers-Only: a response that must end before response headers, including an unknown method, signals =grpc-kit:grpc-adapter-unsupported= instead of returning the intended gRPC status.
+- Peer cancellation: =grpc-kit:grpc-call-cancelled-p= cannot observe a client's RST_STREAM through the current adapter.
+- Deadline expiry: the server cannot reliably wake a blocked stream reader after sending a status; if response headers have not been sent, the Trailers-Only limitation also applies. A blocked response write can delay deadline handling.
+- Shutdown: stopping only the listener is unsupported. =grpc-kit:stop-grpc-server= signals =grpc-kit:grpc-adapter-unsupported= for a running HTTP listener, so graceful shutdown and forced completion of outstanding calls are not available through that function.
+
+Additional cl-http-kit APIs are pending. Do not rely on these server behaviors until the adapter is updated.
+
+The client uses cl-http-kit v0.7.0's default incoming HTTP/2 control-frame budget of 100 frames per one-second window. Exceeding the budget closes the connection with GOAWAY. The channel API does not expose a setting for this budget; high-rate RPC traffic can reach it.
+
+TLS uses server authentication only. TLS 1.2 and mutual TLS (mTLS) are not supported by the underlying TLS implementation. The server supports ECDSA P-256 and Ed25519 keys, not RSA server keys.
+
+The library does not provide automatic retries, health checks, server reflection, interceptors, name resolution, or load balancing. It does not parse =.proto= files.
+
+The grpcio interoperability checks and NFR-1 through NFR-3 measurements are pending; the current test suite does not establish those performance or interoperability claims.
