@@ -188,6 +188,21 @@
         cl-weave.packages.${ctx.system}.cl-weave
       ];
 
+      packageArgs = ctx: { nativeBuildInputs = [ ctx.pkgs.openssl ]; };
+
+      overrideOutputs = ctx: {
+        apps.test = {
+          type = "app";
+          program = lib.getExe (
+            ctx.pkgs.writeShellApplication {
+              name = "cl-grpc-kit-test-with-openssl";
+              runtimeInputs = [ ctx.pkgs.openssl ];
+              text = ''exec ${ctx.generated.apps.test.program} "$@"'';
+            }
+          );
+        };
+      };
+
       timeoutSeconds = 120;
       docs.root = ./docs;
       docs.orgsite = orgsite;
