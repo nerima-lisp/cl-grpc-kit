@@ -10,6 +10,10 @@ def start(pb, pb_grpc):
 
     class Servicer(pb_grpc.TestServicer):
         def Unary(self, request, context):
+            if request.value in (99, 100):
+                if request.value == 100:
+                    context.set_compression(grpc.Compression.Gzip)
+                return pb.Message(payload=bytes(4194305))
             return pb.Message(value=request.value + 1)
 
         def ServerStream(self, request, context):
