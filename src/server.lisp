@@ -13,7 +13,7 @@
   (active (make-hash-table :test (quote eq)))
   (lock (sb-thread:make-mutex :name "gRPC server"))
   (changed (sb-thread:make-waitqueue :name "gRPC server changed"))
-  listener (stopping-p nil))
+  listener (stopping-p nil) (stopped-p nil) stop-error)
 
 (defun make-grpc-server () (%make-grpc-server))
 

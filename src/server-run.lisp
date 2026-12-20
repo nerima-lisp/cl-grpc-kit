@@ -95,14 +95,17 @@
     nil))
 
 (defun start-grpc-server (server &key (host "127.0.0.1") (port 0) (transport :h2c)
-                                      certificate-chain private-key)
+                                      certificate-chain private-key
+                                      (max-control-frames-per-second 16384))
   (check-type server grpc-server)
   (check-type host string)
   (check-type port (integer 0 65535))
+  (check-type max-control-frames-per-second (integer 1 *))
   (let ((listener (make-http-listener-adapter
                    host port transport certificate-chain private-key
                    (lambda (path headers adapter)
-                     (serve-grpc-call server path headers adapter)))))
+                     (serve-grpc-call server path headers adapter))
+                   :max-control-frames-per-second max-control-frames-per-second)))
     (sb-thread:with-mutex ((grpc-server-lock server))
       (when (or (grpc-server-listener server) (grpc-server-stopping-p server))
         (error "Server already started"))
@@ -112,18 +115,72 @@
 (defun stop-grpc-server (server &key (graceful-timeout 30))
   (check-type server grpc-server)
   (check-type graceful-timeout (real 0 *))
-  (let ((end (+ (monotonic-seconds) graceful-timeout)) (remaining nil) (listener nil))
+  (let ((end (+ (monotonic-seconds) graceful-timeout))
+        (remaining nil)
+        (listener nil)
+        (shutdown-started-p nil))
     (sb-thread:with-mutex ((grpc-server-lock server))
-      (when (grpc-server-stopping-p server) (return-from stop-grpc-server server))
-      (setf (grpc-server-stopping-p server) t listener (grpc-server-listener server)))
-    (when listener (adapter-stop-accepting listener))
-    (sb-thread:with-mutex ((grpc-server-lock server))
-      (loop while (and (plusp (hash-table-count (grpc-server-active server)))
-                       (> end (monotonic-seconds)))
-            do (sb-thread:condition-wait (grpc-server-changed server) (grpc-server-lock server)
-                                         :timeout (max 0 (- end (monotonic-seconds)))))
-      (maphash (lambda (context value) (declare (ignore value)) (push context remaining))
-               (grpc-server-active server)))
-    (dolist (context remaining) (cancel-call context :cancelled))
-    (when listener (adapter-force-shutdown listener))
-    server))
+      (when (grpc-server-stopping-p server)
+        (loop for wait = (- (+ end 2) (monotonic-seconds))
+              while (and (not (grpc-server-stopped-p server)) (plusp wait))
+              do (unless
+                     (sb-thread:condition-wait (grpc-server-changed server)
+                                               (grpc-server-lock server)
+                                               :timeout
+                                               wait)
+                   (error "gRPC server shutdown timed out")))
+        (unless (grpc-server-stopped-p server)
+          (error "gRPC server shutdown timed out"))
+        (when (grpc-server-stop-error server)
+          (error (grpc-server-stop-error server)))
+        (return-from stop-grpc-server
+          server))
+      (setf (grpc-server-stopping-p server) t
+            listener (grpc-server-listener server)))
+    (handler-case (progn
+                    (when listener
+                      (adapter-stop-accepting listener))
+                    (sb-thread:with-mutex ((grpc-server-lock server))
+                      (loop while (and
+                                   (plusp
+                                    (hash-table-count
+                                     (grpc-server-active server)))
+                                   (> end (monotonic-seconds)))
+                            do (unless
+                                   (sb-thread:condition-wait
+                                    (grpc-server-changed server)
+                                    (grpc-server-lock server)
+                                    :timeout
+                                    (max 0 (- end (monotonic-seconds))))
+                                 (sb-thread:grab-mutex
+                                  (grpc-server-lock server))
+                                 (return)))
+                      (maphash
+                       (lambda (context value)
+                         (declare (ignore value))
+                         (push context remaining))
+                       (grpc-server-active server)))
+                    (dolist (context remaining)
+                      (cancel-call context :cancelled))
+                    (when listener
+                      (setf shutdown-started-p t)
+                      (adapter-force-shutdown listener))
+                    (sb-thread:with-mutex ((grpc-server-lock server))
+                      (setf (grpc-server-stopped-p server) t)
+                      (sb-thread:condition-broadcast
+                       (grpc-server-changed server)))
+                    server)
+      (error (condition)
+        (when (and listener (not shutdown-started-p))
+          (handler-case (adapter-force-shutdown listener)
+            (error (cleanup-error)
+              (setf condition (make-condition (quote simple-error)
+                                              :format-control
+                                              "Shutdown failed: ~A; forced cleanup also failed: ~A"
+                                              :format-arguments
+                                              (list condition cleanup-error))))))
+        (sb-thread:with-mutex ((grpc-server-lock server))
+          (setf (grpc-server-stopped-p server) t
+                (grpc-server-stop-error server) condition)
+          (sb-thread:condition-broadcast (grpc-server-changed server)))
+        (error condition)))))

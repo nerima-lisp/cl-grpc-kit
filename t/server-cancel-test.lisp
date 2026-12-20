@@ -124,4 +124,49 @@
       (sb-thread:join-thread writer)
       (sb-thread:join-thread finisher)
       (cl-weave:expect (null lock-was-free) :to-be-truthy)
-      (cl-weave:expect (equal (reverse events) '(:write-start :write-end :trailers)) :to-be-truthy))))
+      (cl-weave:expect (equal (reverse events) '(:write-start :write-end :trailers)) :to-be-truthy)))
+  (cl-weave:it "tolerates a peer reset while sending deadline status"
+    (dolist (headers-sent-p (quote (nil t)))
+      (let* ((wakes 0)
+             (reset (make-condition (quote http-kit:http-protocol-error)
+                                    :message "peer reset" :operation :http2-server :http2-error-code 8))
+             (adapter (grpc-kit::make-grpc-adapter
+                       :trailers-only (lambda (status headers)
+                                        (declare (ignore status headers))
+                                        (error reset))
+                       :trailers (lambda (headers) (declare (ignore headers)) (error reset))
+                       :cancelled (lambda () (values t reset))
+                       :wake-reader (lambda () (incf wakes))))
+             (context (grpc-kit::%make-grpc-context :adapter adapter
+                       :headers-sent-p headers-sent-p)))
+        (cl-weave:expect (eq :completed
+                             (handler-case
+                                 (progn (grpc-kit::cancel-call context :deadline-exceeded) :completed)
+                               (error () :error)))
+                         :to-be-truthy)
+        (cl-weave:expect (= wakes 1) :to-be-truthy)
+        (cl-weave:expect (grpc-kit:grpc-call-cancelled-p context) :to-be-truthy))))
+  (cl-weave:it "propagates a deadline write error without peer cancellation"
+    (let* ((adapter (grpc-kit::make-grpc-adapter
+                     :trailers-only (lambda (status headers)
+                                      (declare (ignore status headers))
+                                      (error (quote http-kit:http-protocol-error) :message "transport failure" :operation :http2-server :http2-error-code 8))
+                     :cancelled (lambda () nil) :wake-reader (lambda () nil)))
+           (context (grpc-kit::%make-grpc-context :adapter adapter)))
+      (cl-weave:expect (handler-case (progn (grpc-kit::cancel-call context :deadline-exceeded) nil)
+                         (error () t))
+                       :to-be-truthy)))
+  (cl-weave:it "propagates an unrelated protocol error after peer cancellation"
+    (let* ((reset (make-condition (quote http-kit:http-protocol-error)
+                                  :message "reset" :operation :http2-server :http2-error-code 8))
+           (other (make-condition (quote http-kit:http-protocol-error)
+                                  :message "other" :operation :http2-server :http2-error-code 1))
+           (adapter (grpc-kit::make-grpc-adapter
+                     :trailers-only (lambda (status headers)
+                                      (declare (ignore status headers)) (error other))
+                     :cancelled (lambda () (values t reset))
+                     :wake-reader (lambda () nil)))
+           (context (grpc-kit::%make-grpc-context :adapter adapter)))
+      (cl-weave:expect (handler-case (progn (grpc-kit::cancel-call context :deadline-exceeded) nil)
+                         (http-kit:http-protocol-error (condition) (eq condition other)))
+                       :to-be-truthy))))

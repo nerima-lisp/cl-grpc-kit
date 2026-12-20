@@ -90,4 +90,37 @@
                            (tls-test-authority port) :tls t :trust-anchors (list anchor))))
               :to-be-truthy)
           (http-kit/network:close-http-tcp-listener listener)
-          (sb-thread:join-thread thread))))))
+          (sb-thread:join-thread thread)))))
+  (cl-weave:it "joins HTTP server threads after a TLS connection closes"
+    (multiple-value-bind (chain key anchor) (tls-test-material)
+      (let ((server (grpc-kit:make-grpc-server))
+            (channel nil)
+            (before (sb-thread:list-all-threads)))
+        (unwind-protect
+             (progn
+               (grpc-kit:register-service server sample-service (sample-handler-table))
+               (let ((port (grpc-kit:start-grpc-server server :transport :https
+                                                       :certificate-chain chain :private-key key)))
+                 (setf channel (grpc-kit:make-client-channel
+                                (tls-test-authority port) :tls t :trust-anchors (list anchor))))
+               (let ((call (grpc-kit:open-client-call
+                            channel :path "/helloworld.Greeter/Unary" :kind :unary
+                            :request-type (quote rpc-sample) :response-type (quote rpc-sample))))
+                 (grpc-kit:client-call-send call (make-instance (quote rpc-sample) :rpc-value 42))
+                 (grpc-kit:client-call-end call)
+                 (cl-weave:expect (= 42 (rpc-value (grpc-kit:client-call-receive call))) :to-be-truthy)
+                 (cl-weave:expect (eq :end (grpc-kit:client-call-receive call)) :to-be-truthy))
+               (grpc-kit:close-client-channel channel)
+               (setf channel nil)
+               (grpc-kit:stop-grpc-server server :graceful-timeout 1)
+               (cl-weave:expect
+                (null (remove-if-not
+                       (lambda (thread)
+                         (let ((name (sb-thread:thread-name thread)))
+                           (and name (search "http server " name))))
+                       (set-difference (sb-thread:list-all-threads) before)))
+                :to-be-truthy))
+          (when channel (grpc-kit:close-client-channel channel))
+          (when (and (grpc-kit::grpc-server-listener server)
+                     (not (grpc-kit::grpc-server-stopping-p server)))
+            (grpc-kit:stop-grpc-server server :graceful-timeout 1)))))))

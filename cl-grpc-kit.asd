@@ -43,6 +43,8 @@
                (:file "service-test") (:file "server-test")
                (:file "server-stop-test") (:file "server-status-test")
                (:file "server-cancel-test")
+               (:file "adapter-integration-test")
+               (:file "server-control-test")
                (:file "tls-server-test") (:file "tls-integration-test"))
   :perform (test-op (operation component)
              (declare (ignore operation component))
