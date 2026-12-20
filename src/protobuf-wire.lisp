@@ -1,6 +1,12 @@
 (in-package #:grpc-kit/protobuf)
 
-(define-condition protobuf-error (error) ())
+(progn
+  (define-condition protobuf-error (error) ())
+  (define-condition protobuf-definition-error (protobuf-error)
+    ((reason :initarg :reason :reader protobuf-definition-error-reason))
+    (:report (lambda (condition stream)
+               (format stream "Invalid protobuf definition: ~A"
+                       (protobuf-definition-error-reason condition))))))
 
 (define-condition protobuf-decode-error (protobuf-error)
   ((reason :initarg :reason :reader protobuf-decode-error-reason))

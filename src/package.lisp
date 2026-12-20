@@ -21,4 +21,5 @@
 (defpackage #:grpc-kit/protobuf
   (:use #:cl)
   (:export #:define-message #:define-enum #:encode-message #:decode-message
-           #:protobuf-error #:protobuf-decode-error #:protobuf-decode-error-reason #:+absent+))
+           #:protobuf-error #:protobuf-decode-error #:protobuf-decode-error-reason
+           #:protobuf-definition-error #:protobuf-definition-error-reason #:+absent+))

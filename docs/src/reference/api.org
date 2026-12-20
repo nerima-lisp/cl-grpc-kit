@@ -27,6 +27,10 @@ Pass =:deadline= as an absolute value in =get-internal-real-time= ticks. The cli
 
 A non-OK status signals =grpc-kit:grpc-status-error=. Its =grpc-kit:grpc-status-code=, =grpc-kit:grpc-status-message=, and =grpc-kit:grpc-status-trailers= readers expose the status. Connection and TLS handshake failures map to =:unavailable=. The client does not retry calls automatically.
 
+* Protocol Buffers
+
+=grpc-kit/protobuf:define-message= rejects field numbers outside 1 to 536870911 and the reserved range 19000 to 19999. Invalid or duplicate fields and invalid enum definitions signal =grpc-kit/protobuf:protobuf-definition-error=, a subtype of =grpc-kit/protobuf:protobuf-error=. Read its explanation with =grpc-kit/protobuf:protobuf-definition-error-reason=.
+
 * TLS
 
 Start a server with =:transport :https=, a certificate chain supplied as =:certificate-chain=, and the corresponding private key as =:private-key=. The chain contains DER-encoded certificates; the key is a cl-crypto-kit private key object. The server uses TLS 1.3 and selects HTTP/2 through ALPN.
