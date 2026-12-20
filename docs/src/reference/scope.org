@@ -14,4 +14,4 @@ TLS uses server authentication only. TLS 1.2 and mutual TLS (mTLS) are not suppo
 
 The library does not provide automatic retries, health checks, server reflection, interceptors, name resolution, or load balancing. It does not parse =.proto= files.
 
-The grpcio interoperability checks and NFR-1 through NFR-3 measurements are pending; the current test suite does not establish those performance or interoperability claims.
+The interoperability suite checks grpcio compatibility and measures unary latency and streaming memory. Full verification of receive-size allocation limits remains pending.
