@@ -13,9 +13,9 @@
         (unless (and (symbolp name) (integerp number)
                      (<= 1 number 536870911) (not (<= 19000 number 19999))
                      (member rule (quote (:singular :optional :repeated :map))))
-          (error "Invalid protobuf field: ~S" field))
+          (error (quote protobuf-definition-error) :reason (format nil "Invalid protobuf field: ~S" field)))
         (when (or (gethash number numbers) (gethash name names))
-          (error "Duplicate protobuf field: ~S" field))
+          (error (quote protobuf-definition-error) :reason (format nil "Duplicate protobuf field: ~S" field)))
         (setf (gethash number numbers) t (gethash name names) t)))))
 
 (defmacro define-enum (name &body values)
@@ -23,7 +23,7 @@
                                (and (listp value) (= (length value) 2)
                                     (symbolp (first value)) (integerp (second value))))
                              values))
-    (error "Invalid protobuf enum ~S" name))
+    (error (quote protobuf-definition-error) :reason (format nil "Invalid protobuf enum ~S" name)))
   `(progn
      ,@(loop for (symbol number) in values collect `(defconstant ,symbol ,number))
      (setf (gethash (quote ,name) *enum-definitions*) (quote ,values))
