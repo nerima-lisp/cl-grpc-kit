@@ -46,6 +46,24 @@
     (grpc-kit:client-call-end call)
     (expect-end call)))
 
+(defun oversized-response (channel)
+  (dolist (value '(99 100))
+    (let ((call (open-call channel "Unary" :unary)))
+      (send-value call value)
+      (grpc-kit:client-call-end call)
+      (unless (handler-case (progn (grpc-kit:client-call-receive call) nil)
+                (grpc-kit:grpc-status-error (condition)
+                  (format t "grpcio oversized response ~D: ~A~%" value (grpc-kit:grpc-status-code condition))
+                  (eq :resource-exhausted (grpc-kit:grpc-status-code condition))))
+        (error "expected RESOURCE_EXHAUSTED"))
+      (when (and (= value 100) (not (equal "gzip" (grpc-kit::client-call-encoding call))))
+        (error "expected a gzip-compressed response")))
+    (let ((call (open-call channel "Unary" :unary)))
+      (send-value call 8)
+      (grpc-kit:client-call-end call)
+      (expect-message call 9)
+      (expect-end call))))
+
 (defun deadline-case (channel)
   (let* ((start (get-internal-real-time))
          (deadline (+ start (ceiling internal-time-units-per-second 10)))
@@ -137,6 +155,7 @@
 
 (defparameter *interop-cases*
   (list (cons "four RPC kinds" #'four-rpc-kinds)
+        (cons "oversized response leaves channel usable" #'oversized-response)
         (cons "deadline" #'deadline-case)
         (cons "ten concurrent server streams" #'concurrent-case)
         (cons "NFR-1 unary latency" #'unary-speed)

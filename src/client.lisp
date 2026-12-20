@@ -4,7 +4,7 @@
 
 (defstruct (client-call (:constructor %make-client-call))
   stream path request-type response-type kind compression deadline
-  (reader (make-frame-reader)) pending status raw-headers trailers encoding
+  (reader (make-frame-reader)) pending status raw-headers trailers encoding (received-frame-p nil)
   (state :open) (lock (sb-thread:make-mutex :name "gRPC call"))
   (changed (sb-thread:make-waitqueue :name "gRPC call completion")))
 
@@ -136,10 +136,23 @@ MAX-CONTROL-FRAMES-PER-SECOND is a positive integer and defaults to 16384."
                                 :trailers (client-call-trailers call)))
     :end))
 
+(defun %client-grpc-content-type-p (value)
+  (and (stringp value) (>= (length value) 16)
+       (string-equal value "application/grpc" :end1 16)
+       (or (= (length value) 16) (find (char value 16) "+;"))))
+
+(defun %client-finish-http-response (call)
+  (loop until (eq :end (%call-transport call (lambda () (%client-chunk (client-call-stream call))))))
+  (%client-finish call))
+
 (defun client-call-receive (call)
   "Return one decoded response or :END; signal GRPC-STATUS-ERROR on failure."
   (%call-check call)
   (client-call-headers call)
+  (let ((content-type (cdr (assoc "content-type" (client-call-raw-headers call) :test #'string-equal))))
+    (when (or (and content-type (not (%client-grpc-content-type-p content-type)))
+              (and (null content-type) (/= 200 (client-call-status call))))
+      (return-from client-call-receive (%client-finish-http-response call))))
   (loop
     (%call-check call)
     (when (client-call-pending call)
@@ -149,6 +162,14 @@ MAX-CONTROL-FRAMES-PER-SECOND is a positive integer and defaults to 16384."
     (let ((chunk (%call-transport call (lambda () (%client-chunk (client-call-stream call))))))
       (when (eq chunk :end)
         (unless (zerop (frame-reader-prefix-size (client-call-reader call)))
+          (%client-finish call)
           (error 'grpc-status-error :code :internal))
         (return (%client-finish call)))
-      (setf (client-call-pending call) (feed-frame-reader (client-call-reader call) chunk)))))
+      (when (and (not (client-call-received-frame-p call))
+                 (zerop (frame-reader-prefix-size (client-call-reader call)))
+                 (plusp (length chunk)) (> (aref chunk 0) 1)
+                 (null (assoc "content-type" (client-call-raw-headers call) :test #'string-equal)))
+        (return (%client-finish-http-response call)))
+      (let ((messages (feed-frame-reader (client-call-reader call) chunk)))
+        (when messages (setf (client-call-received-frame-p call) t))
+        (setf (client-call-pending call) messages)))))

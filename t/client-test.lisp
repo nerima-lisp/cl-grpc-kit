@@ -9,6 +9,48 @@
     (when (search "/reset/" path)
       (http-kit/http2:reset-http2-stream stream (parse-integer path :start 7))
       (return-from client-test-server))
+    (when (search "/http-status/" path)
+      (http-kit/http2:write-http2-stream-headers stream :status (parse-integer path :start 13)
+                                                  :headers (list (cons "content-type" "text/plain")))
+      (http-kit/http2:write-http2-stream-data stream (sb-ext:string-to-octets "HTTP error" :external-format :utf-8))
+      (http-kit/http2:end-http2-stream stream)
+      (return-from client-test-server))
+    (when (search "/http-absent/" path)
+      (http-kit/http2:write-http2-stream-headers stream :status (parse-integer path :start 13))
+      (http-kit/http2:write-http2-stream-data stream (sb-ext:string-to-octets "HTTP error" :external-format :utf-8))
+      (http-kit/http2:end-http2-stream stream)
+      (return-from client-test-server))
+    (when (string= path "/http-binary/404")
+      (http-kit/http2:write-http2-stream-headers stream :status 404)
+      (http-kit/http2:write-http2-stream-data stream
+                                             (make-array 5 :element-type '(unsigned-byte 8)
+                                                         :initial-contents '(0 0 64 0 1)))
+      (http-kit/http2:end-http2-stream stream)
+      (return-from client-test-server))
+    (when (string= path "/http-explicit")
+      (http-kit/http2:write-http2-stream-headers stream :status 404 :headers (list (cons "content-type" "text/plain")))
+      (http-kit/http2:write-http2-stream-data stream (sb-ext:string-to-octets "HTTP error" :external-format :utf-8))
+      (http-kit/http2:end-http2-stream stream :trailers (list (cons "grpc-status" "7")))
+      (return-from client-test-server))
+    (when (search "/truncated/" path)
+      (http-kit/http2:write-http2-stream-headers stream :status 200
+                                                  :headers (list (cons "content-type" "application/grpc")))
+      (http-kit/http2:write-http2-stream-data stream (make-array 1 :element-type '(unsigned-byte 8) :initial-element 0))
+      (http-kit/http2:end-http2-stream stream :trailers (list (cons "grpc-status" (subseq path 11))))
+      (return-from client-test-server))
+    (when (string= path "/test.Service/Oversize")
+      (http-kit/http2:write-http2-stream-headers stream :status 200
+                                                  :headers (list (cons "content-type" "application/grpc")))
+      (http-kit/http2:write-http2-stream-data stream
+                                             (make-array 5 :element-type '(unsigned-byte 8)
+                                                         :initial-contents '(0 0 64 0 1)))
+      (handler-case
+          (let ((block (make-array 65536 :element-type '(unsigned-byte 8) :initial-element 0)))
+            (dotimes (index 64) (http-kit/http2:write-http2-stream-data stream block))
+            (http-kit/http2:write-http2-stream-data stream (subseq block 0 1))
+            (http-kit/http2:end-http2-stream stream :trailers (list (cons "grpc-status" "0"))))
+        (http-kit:http-error () nil))
+      (return-from client-test-server))
     (when (string= path "/test.Service/Failure")
       (http-kit/http2:write-http2-stream-headers stream :status 200)
       (http-kit/http2:end-http2-stream stream :trailers (list (cons "grpc-status" "7")
@@ -50,6 +92,142 @@
     (when (string= path "/test.Service/Server")
       (http-kit/http2:write-http2-stream-data stream (grpc-kit:encode-frame (cdar messages))))
     (http-kit/http2:end-http2-stream stream :trailers (list (cons "grpc-status" "0") (cons "x-tail" "end")))))
+
+(cl-weave:describe "gRPC response failure isolation"
+  (cl-weave:it "keeps the channel usable after an oversized response"
+    (let ((server (http-kit:make-http-server :transport :h2c :host "127.0.0.1" :port 0
+                                             :stream-handler #'client-test-server))
+          (channel nil))
+      (unwind-protect
+           (progn
+             (http-kit:start-http-server server)
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" (http-kit:http-server-port server))))
+             (let ((call (grpc-kit:open-client-call channel :path "/test.Service/Oversize" :kind :unary
+                                                    :request-type 'client-example :response-type 'client-example)))
+               (grpc-kit:client-call-send call (make-instance 'client-example :client-value 1))
+               (grpc-kit:client-call-end call)
+               (cl-weave:expect
+                (handler-case (progn (grpc-kit:client-call-receive call) nil)
+                  (grpc-kit:grpc-status-error (condition)
+                    (format t "oversize status: ~A~%" (grpc-kit:grpc-status-code condition))
+                    (eq :resource-exhausted (grpc-kit:grpc-status-code condition)))) :to-be-truthy))
+             (let ((call (grpc-kit:open-client-call channel :path "/test.Service/Unary" :kind :unary
+                                                    :request-type 'client-example :response-type 'client-example)))
+               (grpc-kit:client-call-send call (make-instance 'client-example :client-value 42))
+               (grpc-kit:client-call-end call)
+               (cl-weave:expect (= 42 (client-value (grpc-kit:client-call-receive call))) :to-be-truthy)
+               (cl-weave:expect (eq :end (grpc-kit:client-call-receive call)) :to-be-truthy)))
+        (when channel (grpc-kit:close-client-channel channel))
+        (http-kit:stop-http-server server))))
+  (cl-weave:it "maps missing gRPC status from HTTP responses"
+    (let ((server (http-kit:make-http-server :transport :h2c :host "127.0.0.1" :port 0
+                                             :stream-handler #'client-test-server))
+          (channel nil) (results nil))
+      (unwind-protect
+           (progn
+             (http-kit:start-http-server server)
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" (http-kit:http-server-port server))))
+             (dolist (prefix '("/http-status/" "/http-absent/"))
+               (dolist (pair '((200 . :unknown) (400 . :internal) (401 . :unauthenticated)
+                               (403 . :permission-denied) (404 . :unimplemented) (429 . :unavailable)
+                               (500 . :unknown) (502 . :unavailable) (503 . :unavailable) (504 . :unavailable)))
+                 (let ((call (grpc-kit:open-client-call channel :path (format nil "~A~D" prefix (car pair)) :kind :unary
+                                                        :request-type 'client-example :response-type 'client-example)))
+                   (grpc-kit:client-call-send call (make-instance 'client-example))
+                   (grpc-kit:client-call-end call)
+                   (let ((actual (handler-case (progn (grpc-kit:client-call-receive call) :ok)
+                                   (grpc-kit:grpc-status-error (condition) (grpc-kit:grpc-status-code condition)))))
+                     (format t "~A HTTP ~D status: ~A (expected ~A)~%" prefix (car pair) actual (cdr pair))
+                     (push (eq actual (cdr pair)) results)))))
+             (cl-weave:expect (every #'identity results) :to-be-truthy))
+        (when channel (grpc-kit:close-client-channel channel))
+        (http-kit:stop-http-server server))))
+  (cl-weave:it "honors a deadline while awaiting an HTTP response status"
+    (let* ((release (sb-thread:make-semaphore))
+           (server (http-kit:make-http-server
+                    :transport :h2c :host "127.0.0.1" :port 0
+                    :stream-handler (lambda (request stream)
+                                      (declare (ignore request))
+                                      (http-kit/http2:write-http2-stream-headers stream :status 404
+                                                                                  :headers (list (cons "content-type" "text/plain")))
+                                      (http-kit/http2:write-http2-stream-data stream (sb-ext:string-to-octets "pending"))
+                                      (sb-thread:wait-on-semaphore release :timeout 5))))
+           (channel nil))
+      (unwind-protect
+           (progn
+             (http-kit:start-http-server server)
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" (http-kit:http-server-port server))))
+             (let ((call (grpc-kit:open-client-call channel :path "/pending" :kind :unary
+                                                    :request-type 'client-example :response-type 'client-example
+                                                    :deadline (+ (get-internal-real-time) (* 2 internal-time-units-per-second)))))
+               (grpc-kit:client-call-send call (make-instance 'client-example))
+               (grpc-kit:client-call-end call)
+               (cl-weave:expect
+                (handler-case (progn (grpc-kit:client-call-receive call) nil)
+                  (grpc-kit:grpc-status-error (condition) (eq :deadline-exceeded (grpc-kit:grpc-status-code condition))))
+                :to-be-truthy)))
+        (sb-thread:signal-semaphore release)
+        (when channel (grpc-kit:close-client-channel channel))
+        (http-kit:stop-http-server server))))
+  (cl-weave:it "rejects invalid frames after a valid response without content type"
+    (let* ((release (sb-thread:make-semaphore))
+           (server (http-kit:make-http-server
+                    :transport :h2c :host "127.0.0.1" :port 0
+                    :stream-handler (lambda (request stream)
+                                      (let ((frame (grpc-kit:encode-frame
+                                                    (grpc-kit/protobuf:encode-message
+                                                     (make-instance 'client-example :client-value 42))))
+                                            (invalid (make-array 5 :element-type '(unsigned-byte 8)
+                                                                  :initial-contents '(2 0 0 0 0))))
+                                        (http-kit/http2:write-http2-stream-headers stream :status 200)
+                                        (if (string= "/same" (http-kit:http-request-target request))
+                                            (http-kit/http2:write-http2-stream-data stream
+                                             (concatenate '(vector (unsigned-byte 8)) frame invalid))
+                                            (progn
+                                              (http-kit/http2:write-http2-stream-data stream frame)
+                                              (sb-thread:wait-on-semaphore release :timeout 5)
+                                              (http-kit/http2:write-http2-stream-data stream invalid)))
+                                        (http-kit/http2:end-http2-stream stream :trailers (list (cons "grpc-status" "0")))))))
+           (channel nil))
+      (unwind-protect
+           (progn
+             (http-kit:start-http-server server)
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" (http-kit:http-server-port server))))
+             (dolist (path '("/same" "/split"))
+               (let ((call (grpc-kit:open-client-call channel :path path :kind :server-streaming
+                                                      :request-type 'client-example :response-type 'client-example)))
+                 (grpc-kit:client-call-send call (make-instance 'client-example))
+                 (grpc-kit:client-call-end call)
+                 (when (string= path "/split")
+                   (cl-weave:expect (= 42 (client-value (grpc-kit:client-call-receive call))) :to-be-truthy)
+                   (sb-thread:signal-semaphore release))
+                 (cl-weave:expect
+                  (handler-case (progn (grpc-kit:client-call-receive call) nil)
+                    (grpc-kit:grpc-status-error (condition) (eq :internal (grpc-kit:grpc-status-code condition))))
+                  :to-be-truthy))))
+        (sb-thread:signal-semaphore release)
+        (when channel (grpc-kit:close-client-channel channel))
+        (http-kit:stop-http-server server))))
+  (cl-weave:it "keeps explicit status and rejects truncated gRPC frames"
+    (let ((server (http-kit:make-http-server :transport :h2c :host "127.0.0.1" :port 0
+                                             :stream-handler #'client-test-server))
+          (channel nil))
+      (unwind-protect
+           (progn
+             (http-kit:start-http-server server)
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" (http-kit:http-server-port server))))
+             (dolist (pair '(("/truncated/0" . :internal) ("/truncated/7" . :permission-denied)
+                             ("/http-explicit" . :permission-denied) ("/http-binary/404" . :unimplemented)))
+               (let ((call (grpc-kit:open-client-call channel :path (car pair) :kind :unary
+                                                      :request-type 'client-example :response-type 'client-example)))
+                 (grpc-kit:client-call-send call (make-instance 'client-example))
+                 (grpc-kit:client-call-end call)
+                 (cl-weave:expect
+                  (handler-case (progn (grpc-kit:client-call-receive call) nil)
+                    (grpc-kit:grpc-status-error (condition) (eq (cdr pair) (grpc-kit:grpc-status-code condition))))
+                  :to-be-truthy))))
+        (when channel (grpc-kit:close-client-channel channel))
+        (http-kit:stop-http-server server)))))
 
 (cl-weave:describe "gRPC client"
   (cl-weave:it "exchanges messages through all four RPC kinds"
