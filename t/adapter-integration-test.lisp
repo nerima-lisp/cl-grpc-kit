@@ -1,5 +1,53 @@
 (in-package #:grpc-kit/test)
 
+(grpc-kit/protobuf:define-message malformed-request
+  (malformed-child 1 (:message malformed-request))
+  (malformed-text 2 :string)
+  (malformed-number 3 :int32))
+
+(grpc-kit:define-service malformed-service ("Malformed" :package "test")
+  ("Unary" malformed-request malformed-request :unary))
+
+(defun malformed-nested-octets (depth)
+  (let ((wire (make-array 0 :element-type '(unsigned-byte 8))))
+    (dotimes (index depth wire)
+      (let ((next (make-array 0 :element-type '(unsigned-byte 8) :adjustable t :fill-pointer 0)))
+        (grpc-kit/protobuf::write-varint 10 next)
+        (grpc-kit/protobuf::write-varint (length wire) next)
+        (loop for byte across wire do (vector-push-extend byte next))
+        (setf wire next)))))
+
+(cl-weave:describe "Malformed gRPC requests"
+  (cl-weave:it "returns INTERNAL without leaking details and keeps the channel usable"
+    (let ((server (grpc-kit:make-grpc-server)) (channel nil))
+      (grpc-kit:register-service
+       server malformed-service
+       (list (cons "Unary" (lambda (context request) (declare (ignore context)) request))))
+      (unwind-protect
+           (let ((port (grpc-kit:start-grpc-server server)))
+             (setf channel (grpc-kit:make-client-channel (format nil "127.0.0.1:~D" port)))
+             (dolist (bytes (list (concatenate '(vector (unsigned-byte 8))
+                                               #(24) (make-array 11 :element-type '(unsigned-byte 8)
+                                                                   :initial-element 128))
+                                  #(15) #(18 1 255) (malformed-nested-octets 101)))
+               (let* ((call (grpc-kit:open-client-call channel :path "/test.Malformed/Unary" :kind :unary
+                                                       :request-type 'malformed-request :response-type 'malformed-request))
+                      (condition nil))
+                 (grpc-kit::%client-write (grpc-kit::client-call-stream call) (grpc-kit:encode-frame (coerce bytes (quote (vector (unsigned-byte 8))))))
+                 (grpc-kit:client-call-end call)
+                 (handler-case (grpc-kit:client-call-receive call)
+                   (grpc-kit:grpc-status-error (error) (setf condition error)))
+                 (cl-weave:expect (and condition (eq :internal (grpc-kit:grpc-status-code condition))) :to-be-truthy)
+                 (cl-weave:expect (and condition (string= "" (grpc-kit:grpc-status-message condition))) :to-be-truthy))
+               (let ((call (grpc-kit:open-client-call channel :path "/test.Malformed/Unary" :kind :unary
+                                                      :request-type 'malformed-request :response-type 'malformed-request)))
+                 (grpc-kit:client-call-send call (make-instance 'malformed-request :malformed-number 42))
+                 (grpc-kit:client-call-end call)
+                 (cl-weave:expect (= 42 (malformed-number (grpc-kit:client-call-receive call))) :to-be-truthy)
+                 (cl-weave:expect (eq :end (grpc-kit:client-call-receive call)) :to-be-truthy))))
+        (when channel (grpc-kit:close-client-channel channel))
+        (grpc-kit:stop-grpc-server server :graceful-timeout 1)))))
+
 (defun adapter-test-handlers (bidi)
   (let ((handlers (sample-handler-table)))
     (setf (cdr (assoc "Bidi" handlers :test #'string=)) bidi)
