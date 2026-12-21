@@ -31,7 +31,7 @@
     };
 
     cl-http-kit = {
-      url = "github:nerima-lisp/cl-http-kit/v0.7.2";
+      url = "github:nerima-lisp/cl-http-kit/4b7ead3a652494c289a15284c2c877e4f470002e";
       flake = false;
     };
 
