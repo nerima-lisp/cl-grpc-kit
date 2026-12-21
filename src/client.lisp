@@ -56,8 +56,9 @@ MAX-CONTROL-FRAMES-PER-SECOND is a positive integer and defaults to 16384."
                                   internal-time-units-per-second)
                do (if (<= remaining 0)
                       (progn (setf (client-call-state call) :deadline-exceeded expired t) (return))
-                      (sb-thread:condition-wait (client-call-changed call) (client-call-lock call)
-                                                :timeout remaining))))
+                      (unless (sb-thread:condition-wait (client-call-changed call) (client-call-lock call)
+                                                        :timeout remaining)
+                        (sb-thread:grab-mutex (client-call-lock call))))))
        (when expired (ignore-errors (%client-cancel (client-call-stream call))))))
    :name "gRPC deadline"))
 

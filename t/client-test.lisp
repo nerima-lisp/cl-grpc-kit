@@ -342,6 +342,17 @@
         (when channel (grpc-kit:close-client-channel channel))
         (http-kit:stop-http-server server)))))
 
+(cl-weave:describe "gRPC short client deadlines"
+  (cl-weave:it "expires repeated short deadlines without losing the call lock"
+    (dotimes (index 500)
+      (let* ((deadline (+ (get-internal-real-time)
+                          (max 1 (ceiling internal-time-units-per-second 1000))))
+             (call (grpc-kit::%make-client-call :deadline deadline))
+             (watcher (grpc-kit::%client-watch-deadline call)))
+        (declare (ignorable index))
+        (sb-thread:join-thread watcher)
+        (cl-weave:expect (eq :deadline-exceeded (grpc-kit::client-call-state call)) :to-be-truthy)))))
+
 (cl-weave:describe "gRPC client cancellation"
   (cl-weave:it "reports local cancellation and sends CANCEL to the server"
     (let* ((entered (sb-thread:make-semaphore)) (cancelled (sb-thread:make-semaphore))
