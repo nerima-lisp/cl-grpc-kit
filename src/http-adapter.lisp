@@ -15,6 +15,33 @@
             (mapcar #'sb-thread:thread-name (sb-thread:list-all-threads)))
     (finish-output)))
 
+(defun shutdown-diagnostic-backtraces (id)
+  (let ((output *standard-output*))
+    (dolist (thread (sb-thread:list-all-threads))
+      (when (equal (sb-thread:thread-name thread) "http server connection")
+        (let ((target thread))
+          (handler-case
+              (progn
+                (format output "SHUTDOWN-BACKTRACE-REQUEST id=~A thread=~S alive=~S~%"
+                        id target (sb-thread:thread-alive-p target))
+                (finish-output output)
+                (sb-thread:interrupt-thread
+                 target
+                 (lambda ()
+                   (handler-case
+                       (progn
+                         (format output "SHUTDOWN-BACKTRACE-BEGIN id=~A thread=~S~%" id target)
+                         (sb-debug:print-backtrace :stream output :from :interrupted-frame :count 40)
+                         (format output "SHUTDOWN-BACKTRACE-END id=~A thread=~S~%" id target)
+                         (finish-output output))
+                     (error (condition)
+                       (format output "SHUTDOWN-BACKTRACE-ERROR id=~A error=~S~%" id (princ-to-string condition))
+                       (finish-output output))))))
+            (error (condition)
+              (format output "SHUTDOWN-BACKTRACE-REQUEST-ERROR id=~A thread=~S error=~S~%"
+                      id target (princ-to-string condition))
+              (finish-output output))))))))
+
 (progn
   (defstruct (grpc-listener-adapter (:constructor make-grpc-listener-adapter
                                        (&key start stop-accepting force-shutdown)))
@@ -118,9 +145,11 @@
                      while (and (null coordinator) (plusp remaining))
                      do (unless (sb-thread:condition-wait wait lock :timeout remaining)
                           (shutdown-diagnostic-snapshot diagnostic-id diagnostic-start :wait-timeout coordinator listener)
+                          (shutdown-diagnostic-backtraces diagnostic-id)
                           (error "HTTP server shutdown timed out"))))
              (unless coordinator
                (shutdown-diagnostic-snapshot diagnostic-id diagnostic-start :deadline coordinator listener)
+               (shutdown-diagnostic-backtraces diagnostic-id)
                (error "HTTP server shutdown timed out"))
              (multiple-value-bind (value status)
                  (sb-thread:join-thread coordinator

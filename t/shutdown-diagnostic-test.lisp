@@ -1,5 +1,71 @@
 (in-package #:grpc-kit/test)
 
+(defun diagnostic-open-p (stream)
+  (and stream (ignore-errors (open-stream-p stream))))
+
+(defun diagnostic-wrap-connection-close (original server connection &rest arguments)
+  (let* ((stream (http-kit::%http-server-connection-raw-stream connection))
+         (socket (http-kit::%http-server-connection-raw-socket connection))
+         (port (http-kit:http-server-port server)))
+    (format t "SHUTDOWN-CLOSE-BEGIN port=~D thread=~S connection=~S stream=~S open=~S socket=~S args=~S~%"
+            port (sb-thread:thread-name sb-thread:*current-thread*) (sxhash connection)
+            (and stream (sxhash stream)) (diagnostic-open-p stream) (and socket (sxhash socket)) arguments)
+    (finish-output)
+    (handler-bind ((error (lambda (condition)
+                            (format t "SHUTDOWN-CLOSE-CONDITION port=~D connection=~S type=~S error=~S~%"
+                                    port (sxhash connection) (type-of condition) (princ-to-string condition))
+                            (finish-output))))
+      (let ((values (multiple-value-list (apply original server connection arguments))))
+        (format t "SHUTDOWN-CLOSE-END port=~D connection=~S stream=~S open=~S closed=~S closing=~S values=~S~%"
+                port (sxhash connection) (and stream (sxhash stream)) (diagnostic-open-p stream)
+                (http-kit::%http-server-connection-closed-p connection)
+                (http-kit::%http-server-connection-closing-p connection) values)
+        (finish-output)
+        (values-list values)))))
+
+(defun diagnostic-wrap-socket-shutdown (original socket)
+  (let ((socket-id (and socket (sxhash socket))))
+    (format t "SHUTDOWN-SOCKET-BEGIN thread=~S socket=~S~%"
+            (sb-thread:thread-name sb-thread:*current-thread*) socket-id)
+    (finish-output)
+    (handler-bind ((error (lambda (condition)
+                            (format t "SHUTDOWN-SOCKET-CONDITION socket=~S type=~S error=~S~%"
+                                    socket-id (type-of condition) (princ-to-string condition))
+                            (finish-output))))
+      (let ((values (multiple-value-list (funcall original socket))))
+        (format t "SHUTDOWN-SOCKET-END socket=~S values=~S~%" socket-id values)
+        (finish-output)
+        (values-list values)))))
+
+(defun diagnostic-wrap-stream-close (original stream &rest arguments)
+  (let ((stream-id (sxhash stream)))
+    (format t "SHUTDOWN-STREAM-BEGIN thread=~S stream=~S open=~S args=~S~%"
+            (sb-thread:thread-name sb-thread:*current-thread*) stream-id (diagnostic-open-p stream) arguments)
+    (finish-output)
+    (handler-bind ((error (lambda (condition)
+                            (format t "SHUTDOWN-STREAM-CONDITION stream=~S type=~S error=~S~%"
+                                    stream-id (type-of condition) (princ-to-string condition))
+                            (finish-output))))
+      (let ((values (multiple-value-list (apply original stream arguments))))
+        (format t "SHUTDOWN-STREAM-END stream=~S open=~S values=~S~%"
+                stream-id (diagnostic-open-p stream) values)
+        (finish-output)
+        (values-list values)))))
+
+(defun call-with-shutdown-diagnostics (function)
+  (let ((bindings (list (cons 'http-kit::%http-server-close-connection-stream #'diagnostic-wrap-connection-close)
+                        (cons 'http-kit/network::%network-shutdown-socket #'diagnostic-wrap-socket-shutdown)
+                        (cons 'http-kit/network::%network-close-accepted-stream #'diagnostic-wrap-stream-close)))
+        (installed nil))
+    (unwind-protect
+         (progn
+           (dolist (binding bindings)
+             (sb-int:encapsulate (car binding) 'shutdown-diagnostic (cdr binding))
+             (push (car binding) installed))
+           (funcall function))
+      (dolist (name installed)
+        (sb-int:unencapsulate name 'shutdown-diagnostic)))))
+
 (defun run-shutdown-diagnostic (iteration)
   (let* ((server (grpc-kit:make-grpc-server))
          (handlers (sample-handler-table))
@@ -76,4 +142,4 @@
   (dotimes (index 60)
     (let ((iteration (1+ index)))
       (cl-weave:it (format nil "iteration ~D" iteration)
-        (run-shutdown-diagnostic iteration)))))
+        (call-with-shutdown-diagnostics (lambda () (run-shutdown-diagnostic iteration)))))))
