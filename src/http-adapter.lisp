@@ -7,6 +7,14 @@
                             (&key headers trailers-only trailers read write reset cancelled peer wake-reader)))
   headers trailers-only trailers read write reset cancelled peer wake-reader)
 
+(defun shutdown-diagnostic-snapshot (id started phase coordinator listener)
+  (ignore-errors
+    (format t "SHUTDOWN-EVENT-SNAPSHOT id=~A port=~S phase=~A elapsed=~S coordinator=~S state=~S connections=~S threads=~S~%"
+            id (http-kit:http-server-port listener) phase (and started (/ (- (get-internal-real-time) started) internal-time-units-per-second))
+            coordinator (http-kit::http-server-state listener) (http-kit::http-server-connection-count listener)
+            (mapcar #'sb-thread:thread-name (sb-thread:list-all-threads)))
+    (finish-output)))
+
 (progn
   (defstruct (grpc-listener-adapter (:constructor make-grpc-listener-adapter
                                        (&key start stop-accepting force-shutdown)))
@@ -71,17 +79,35 @@
       (let* ((lock (sb-thread:make-mutex))
              (wait (sb-thread:make-waitqueue))
              (coordinator nil)
+             (diagnostic-id (gensym "SERVER-"))
+             (diagnostic-start nil)
              (listener (apply (function http-kit:make-http-server)
                               (append arguments
                                       (list :on-event
                                             (lambda (event)
+                                              (ignore-errors
+                                                (format t "SHUTDOWN-EVENT id=~A elapsed=~S type=~S port=~S worker-count=~S deferred-store=~S~%"
+                                                        diagnostic-id
+                                                        (and diagnostic-start (/ (- (get-internal-real-time) diagnostic-start)
+                                                                                 internal-time-units-per-second))
+                                                        (getf event :type) (getf event :port) (getf event :worker-count)
+                                                        (getf event :ticket-key-store-destruction-deferred-p))
+                                                (finish-output))
                                               (when (eq (getf event :type) :listener-stopped)
                                                 (sb-thread:with-mutex (lock)
                                                   (setf coordinator sb-thread:*current-thread*)
-                                                  (sb-thread:condition-broadcast wait)))))))))
+                                                  (sb-thread:condition-broadcast wait)
+                                                  (ignore-errors
+                                                    (format t "SHUTDOWN-EVENT-DELIVERED id=~A elapsed=~S~%" diagnostic-id
+                                                            (and diagnostic-start (/ (- (get-internal-real-time) diagnostic-start)
+                                                                                     internal-time-units-per-second)))
+                                                    (finish-output))))))))))
         (make-grpc-listener-adapter
          :start (lambda () (http-kit:start-http-server listener) (http-kit:http-server-port listener))
-         :stop-accepting (lambda () (http-kit:stop-http-server-listener listener))
+         :stop-accepting (lambda ()
+                           (setf diagnostic-start (get-internal-real-time))
+                           (shutdown-diagnostic-snapshot diagnostic-id diagnostic-start :stop-start coordinator listener)
+                           (http-kit:stop-http-server-listener listener))
          :force-shutdown
          (lambda ()
            (http-kit:stop-http-server listener :graceful-timeout 0.001)
@@ -90,12 +116,17 @@
                (loop for remaining = (/ (- deadline (get-internal-real-time))
                                         internal-time-units-per-second)
                      while (and (null coordinator) (plusp remaining))
-                     do (unless (sb-thread:condition-wait wait lock :timeout remaining) (error "HTTP server shutdown timed out"))))
-             (unless coordinator (error "HTTP server shutdown timed out"))
+                     do (unless (sb-thread:condition-wait wait lock :timeout remaining)
+                          (shutdown-diagnostic-snapshot diagnostic-id diagnostic-start :wait-timeout coordinator listener)
+                          (error "HTTP server shutdown timed out"))))
+             (unless coordinator
+               (shutdown-diagnostic-snapshot diagnostic-id diagnostic-start :deadline coordinator listener)
+               (error "HTTP server shutdown timed out"))
              (multiple-value-bind (value status)
                  (sb-thread:join-thread coordinator
                                         :timeout (max 0 (/ (- deadline (get-internal-real-time))
                                                            internal-time-units-per-second))
                                         :default nil)
                (declare (ignore value))
+               (shutdown-diagnostic-snapshot diagnostic-id diagnostic-start :join-result coordinator listener)
                (when status (error "HTTP server shutdown coordinator did not finish: ~A" status))))))))))
