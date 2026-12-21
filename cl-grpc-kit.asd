@@ -41,6 +41,7 @@
                (:file "compression-test") (:file "compression-input-limit-test")
                (:file "client-test") (:file "client-control-test")
                (:file "service-test") (:file "server-test")
+               (:file "shutdown-diagnostic-test")
                (:file "server-stop-test") (:file "server-status-test")
                (:file "server-cancel-test")
                (:file "adapter-integration-test")
