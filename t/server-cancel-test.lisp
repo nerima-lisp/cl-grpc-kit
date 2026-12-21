@@ -1,5 +1,18 @@
 (in-package #:grpc-kit/test)
 
+(cl-weave:describe "gRPC short server deadlines"
+  (cl-weave:it "expires repeated short deadlines without losing the context lock"
+    (dotimes (index 500)
+      (declare (ignorable index))
+      (let* ((adapter (grpc-kit::make-grpc-adapter
+                       :trailers-only (lambda (status headers) (declare (ignore status headers)))
+                       :wake-reader (lambda () nil)))
+             (context (grpc-kit::%make-grpc-context
+                       :adapter adapter :deadline (+ (grpc-kit::monotonic-seconds) 1/1000)))
+             (watcher (grpc-kit::watch-deadline context)))
+        (sb-thread:join-thread watcher)
+        (cl-weave:expect (grpc-kit:grpc-call-cancelled-p context) :to-be-truthy)))))
+
 (cl-weave:describe "gRPC in-flight cancellation"
   (cl-weave:it "wakes a blocked request reader when shutdown cancels it"
     (let* ((server (grpc-kit:make-grpc-server))
