@@ -27,8 +27,9 @@
                for remaining = (- (grpc-context-deadline context) (monotonic-seconds))
                do (if (<= remaining 0)
                       (progn (setf expired t) (return))
-                      (sb-thread:condition-wait (grpc-context-changed context)
-                                                (grpc-context-lock context) :timeout remaining))))
+                      (unless (sb-thread:condition-wait (grpc-context-changed context)
+                                                        (grpc-context-lock context) :timeout remaining)
+                        (sb-thread:grab-mutex (grpc-context-lock context))))))
        (when expired (cancel-call context :deadline-exceeded))))
    :name "gRPC deadline"))
 
